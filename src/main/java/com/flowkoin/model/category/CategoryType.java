@@ -1,4 +1,4 @@
-package com.flowkoin.model;
+package com.flowkoin.model.category;
 
 public enum CategoryType {
     INCOME,
