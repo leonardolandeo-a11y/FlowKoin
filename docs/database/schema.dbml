@@ -1,0 +1,164 @@
+
+Project FlowKoin {
+  database_type: 'PostgreSQL'
+  Note: 'FlowKoin v2.0 - Personal Financial Management System'
+}
+
+// ==========================================
+// USERS
+// ==========================================
+
+Table users {
+  id uuid [pk, not null]
+
+  name varchar(100) [not null]
+  email varchar(254) [not null, unique]
+  password_hash varchar(255) [not null]
+
+  default_currency varchar(3) [not null]
+  active boolean [not null]
+  created_at timestamptz [not null]
+}
+
+// ==========================================
+// ACCOUNTS
+// ==========================================
+
+Table accounts {
+  id uuid [pk, not null]
+  user_id uuid [not null]
+
+  name varchar(100) [not null]
+  type varchar(20) [not null, check: `type IN ('CASH', 'BANK', 'WALLET', 'CREDIT_CARD')`]
+
+  institution varchar(100)
+  currency varchar(3) [not null]
+
+  opening_balance numeric(19,4) [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+}
+
+// ==========================================
+// CATEGORIES
+// ==========================================
+
+Table categories {
+  id uuid [pk, not null]
+  user_id uuid [not null]
+
+  name varchar(100) [not null]
+  type varchar(10) [not null, check: `type IN ('INCOME', 'EXPENSE')`]
+
+  is_active boolean [not null]
+
+  indexes {
+    (user_id, name, type) [unique, name: 'uk_category_user_name_type']
+  }
+}
+
+// ==========================================
+// TRANSACTIONS
+// ==========================================
+
+Table transactions {
+  id uuid [pk, not null]
+
+  user_id uuid [not null]
+  account_id uuid [not null]
+  destination_account_id uuid
+  category_id uuid
+
+  type varchar(10) [not null, check: `type IN ('INCOME', 'EXPENSE', 'TRANSFER')`]
+
+  amount numeric(19,4) [not null, note: 'Positive amount validated in Java']
+  currency varchar(3) [not null]
+
+  description text
+
+  source varchar(20) [not null, check: `source IN ('MANUAL', 'EMAIL', 'NOTIFICATION', 'BANK_API', 'FILE_IMPORT')`]
+
+  status varchar(15) [not null, check: `status IN ('PENDING', 'CONFIRMED', 'REVERSED')`]
+
+  transaction_date date [not null]
+  occurred_at timestamptz
+  created_at timestamptz [not null]
+
+  indexes {
+    (user_id, transaction_date) [name: 'idx_transaction_user_date']
+    (account_id, transaction_date) [name: 'idx_transaction_account_date']
+    (destination_account_id, transaction_date) [name: 'idx_transaction_destination_date']
+  }
+}
+
+// ==========================================
+// BILLS
+// ==========================================
+
+Table bills {
+  id uuid [pk, not null]
+  user_id uuid [not null]
+
+  name varchar(100) [not null]
+  description text
+
+  total_amount numeric(19,4) [not null, note: 'Positive amount validated in Java']
+  currency varchar(3) [not null]
+
+  due_date date
+  created_at timestamptz [not null]
+}
+
+// ==========================================
+// BILL PAYMENTS
+// ==========================================
+
+Table bill_payments {
+  id uuid [pk, not null]
+
+  user_id uuid [not null]
+  bill_id uuid [not null]
+  transaction_id uuid [not null, unique]
+
+  currency varchar(3) [not null]
+}
+
+// ==========================================
+// RELATIONSHIPS
+// ==========================================
+
+// User ownership
+
+Ref user_accounts:
+  users.id < accounts.user_id
+
+Ref user_categories:
+  users.id < categories.user_id
+
+Ref user_transactions:
+  users.id < transactions.user_id
+
+Ref user_bills:
+  users.id < bills.user_id
+
+Ref user_bill_payments:
+  users.id < bill_payments.user_id
+
+// Transaction relationships
+
+Ref transaction_account:
+  accounts.id < transactions.account_id
+
+Ref transfer_destination:
+  accounts.id < transactions.destination_account_id
+
+Ref transaction_category:
+  categories.id < transactions.category_id
+
+// Billing relationships
+
+Ref bill_payment:
+  bills.id < bill_payments.bill_id
+
+Ref payment_transaction:
+  transactions.id - bill_payments.transaction_id
