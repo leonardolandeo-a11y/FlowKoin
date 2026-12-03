@@ -1,9 +1,12 @@
 package com.flowkoin.model.billing;
 
+import com.flowkoin.model.common.DomainValidation;
 import com.flowkoin.model.user.User;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -22,6 +25,9 @@ public class Bill {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+
+    @NotBlank
+    @Size(max = 100)
     @Column(nullable = false,length = 100)
     private String name;
 
@@ -58,18 +64,19 @@ public class Bill {
     ) {
 
         this.user = Objects.requireNonNull(user);
-        this.name = Objects.requireNonNull(name).strip();
+
+        this.name = DomainValidation.requiredText(
+                name, "Bill name", 100
+        );
+
         this.description = description;
 
-        this.totalAmount = Objects.requireNonNull(totalAmount).setScale(4, RoundingMode.UNNECESSARY);
+        this.totalAmount =
+                DomainValidation.positiveMoney(totalAmount);
 
-        if (this.totalAmount.signum() <= 0 || this.totalAmount.precision() > 19) {
-            throw new IllegalArgumentException(
-                    "Invalid bill amount"
-            );
-        }
+        this.currency =
+                DomainValidation.currency(currency);
 
-        this.currency = Currency.getInstance(currency).getCurrencyCode();
         this.dueDate = dueDate;
     }
 }

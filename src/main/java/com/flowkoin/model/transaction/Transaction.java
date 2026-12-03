@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.flowkoin.model.common.DomainValidation;
 @Entity
 @Table(name = "transactions",
     indexes = {
@@ -108,7 +109,7 @@ public class Transaction {
         this.category = category;
         this.type = Objects.requireNonNull(type);
 
-        this.amount = Objects.requireNonNull(amount).setScale(4, RoundingMode.UNNECESSARY);
+        this.amount = DomainValidation.positiveMoney(amount);
 
         this.currency = account.getCurrency();
         this.transactionDate = Objects.requireNonNull(transactionDate);
@@ -116,6 +117,12 @@ public class Transaction {
         this.description = description;
         this.source = Objects.requireNonNull(source);
         this.status = Objects.requireNonNull(status);
+
+        if (this.status == TransactionStatus.REVERSED) {
+            throw new IllegalArgumentException(
+                    "New transactions cannot be reversed"
+            );
+        }
 
         validate();
     }

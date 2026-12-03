@@ -1,6 +1,10 @@
 package com.flowkoin.model.user;
 
+import com.flowkoin.model.common.DomainValidation;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 import java.time.Instant;
@@ -17,13 +21,21 @@ public class User {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @NotBlank
+    @Size(max = 100)
     @Column(nullable = false,length = 100)
     private String name;
 
+    @NotBlank
+    @Email
+    @Size(max = 254)
     @Column(nullable = false,unique = true,length = 254)
     private String email;
 
-    @Column(nullable = false,name = "password_hash")
+
+    @NotBlank
+    @Size(max = 255)
+    @Column(nullable = false,name = "password_hash",length = 255)
     private String passwordHash;
 
 
@@ -35,17 +47,29 @@ public class User {
 
     @Column(nullable = false, name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
+
     protected User(){}
-    public User(String name, String email, String passwordHash, String defaultCurrency) {
 
-        this.name = Objects.requireNonNull(name).strip();
+    public User(
+            String name,
+            String email,
+            String passwordHash,
+            String defaultCurrency
+    ) {
 
-        this.email = Objects.requireNonNull(email)
-                .strip()
-                .toLowerCase(Locale.ROOT);
+        this.name = DomainValidation.requiredText(
+                name, "Name", 100
+        );
 
-        this.passwordHash = Objects.requireNonNull(passwordHash);
+        this.email = DomainValidation.requiredText(
+                email, "Email", 254
+        ).toLowerCase(Locale.ROOT);
 
-        this.defaultCurrency = Currency.getInstance(defaultCurrency).getCurrencyCode();
+        this.passwordHash = DomainValidation.requiredText(
+                passwordHash, "Password hash", 255
+        );
+
+        this.defaultCurrency =
+                DomainValidation.currency(defaultCurrency);
     }
 }

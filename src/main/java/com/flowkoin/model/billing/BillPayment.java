@@ -69,6 +69,12 @@ public class BillPayment {
                     "Bill and transaction currencies must match"
             );
         }
+        if (transaction.getAmount().compareTo(bill.getTotalAmount()) > 0) {
+
+            throw new IllegalArgumentException(
+                    "Payment exceeds total bill amount"
+            );
+        }
     }
 
 }

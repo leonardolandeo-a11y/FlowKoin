@@ -1,7 +1,10 @@
 package com.flowkoin.model.category;
 
+import com.flowkoin.model.common.DomainValidation;
 import com.flowkoin.model.user.User;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 import java.util.Objects;
@@ -26,7 +29,9 @@ public class Category {
     @JoinColumn(name = "user_id",nullable = false)
     private User user;
 
-    @Column(nullable = false)
+    @NotBlank
+    @Size(max = 100)
+    @Column(nullable = false,length = 100)
     private String name;
 
     @Enumerated(EnumType.STRING)
@@ -38,10 +43,18 @@ public class Category {
 
     protected Category(){}
 
-    public Category(User user, String name, CategoryType type) {
+    public Category(
+            User user,
+            String name,
+            CategoryType type
+    ) {
 
         this.user = Objects.requireNonNull(user);
-        this.name = Objects.requireNonNull(name).strip();
+
+        this.name = DomainValidation.requiredText(
+                name, "Category name", 100
+        );
+
         this.type = Objects.requireNonNull(type);
     }
 
