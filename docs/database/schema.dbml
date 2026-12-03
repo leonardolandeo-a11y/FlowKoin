@@ -1,7 +1,7 @@
 
 Project FlowKoin {
   database_type: 'PostgreSQL'
-  Note: 'FlowKoin v2.0 - Personal Financial Management System'
+  Note: 'FlowKoin - Personal Financial Management System - Flyway V3'
 }
 
 // ==========================================
@@ -12,12 +12,16 @@ Table users {
   id uuid [pk, not null]
 
   name varchar(100) [not null]
-  email varchar(254) [not null, unique]
+  email varchar(254) [not null]
   password_hash varchar(255) [not null]
 
   default_currency varchar(3) [not null]
   active boolean [not null]
-  created_at timestamptz [not null]
+  created_at timestamptz(6) [not null]
+
+  indexes {
+    email [unique, name: 'uk_users_email']
+  }
 }
 
 // ==========================================
@@ -29,14 +33,24 @@ Table accounts {
   user_id uuid [not null]
 
   name varchar(100) [not null]
-  type varchar(20) [not null, check: `type IN ('CASH', 'BANK', 'WALLET', 'CREDIT_CARD')`]
+  type varchar(20) [not null]
 
   institution varchar(100)
   currency varchar(3) [not null]
 
   opening_balance numeric(19,4) [not null]
   is_active boolean [not null]
-  created_at timestamptz [not null]
+  created_at timestamptz(6) [not null]
+
+  checks {
+    `type IN ('CASH', 'BANK', 'WALLET', 'CREDIT_CARD')` [name: 'chk_accounts_type']
+
+    `opening_balance <> 'NaN'::numeric` [name: 'chk_account_opening_balance']
+  }
+
+  indexes {
+    (id, user_id, currency) [unique, name: 'uk_accounts_id_user_currency']
+  }
 }
 
 // ==========================================
@@ -48,15 +62,20 @@ Table categories {
   user_id uuid [not null]
 
   name varchar(100) [not null]
-  type varchar(10) [not null, check: `type IN ('INCOME', 'EXPENSE')`]
+  type varchar(10) [not null]
 
   is_active boolean [not null]
 
+  checks {
+    `type IN ('INCOME', 'EXPENSE')` [name: 'chk_categories_type']
+  }
+
   indexes {
     (user_id, name, type) [unique, name: 'uk_category_user_name_type']
+
+    (id, user_id, type) [unique, name: 'uk_categories_id_user_type']
   }
 }
-
 // ==========================================
 // TRANSACTIONS
 // ==========================================
@@ -69,25 +88,40 @@ Table transactions {
   destination_account_id uuid
   category_id uuid
 
-  type varchar(10) [not null, check: `type IN ('INCOME', 'EXPENSE', 'TRANSFER')`]
+  type varchar(10) [not null]
 
-  amount numeric(19,4) [not null, note: 'Positive amount validated in Java']
+  amount numeric(19,4) [not null]
   currency varchar(3) [not null]
 
   description text
 
-  source varchar(20) [not null, check: `source IN ('MANUAL', 'EMAIL', 'NOTIFICATION', 'BANK_API', 'FILE_IMPORT')`]
-
-  status varchar(15) [not null, check: `status IN ('PENDING', 'CONFIRMED', 'REVERSED')`]
+  source varchar(20) [not null]
+  status varchar(15) [not null]
 
   transaction_date date [not null]
-  occurred_at timestamptz
-  created_at timestamptz [not null]
+  occurred_at timestamptz(6)
+  created_at timestamptz(6) [not null]
+
+  checks {
+    `type IN ('INCOME', 'EXPENSE', 'TRANSFER')` [name: 'chk_transactions_type']
+
+    `source IN ('MANUAL', 'EMAIL', 'NOTIFICATION', 'BANK_API', 'FILE_IMPORT')` [name: 'chk_transactions_source']
+
+    `status IN ('PENDING', 'CONFIRMED', 'REVERSED')` [name: 'chk_transactions_status']
+
+    `amount > 0 AND amount <> 'NaN'::numeric` [name: 'chk_transaction_amount']
+
+    `((type = 'TRANSFER' AND destination_account_id IS NOT NULL AND destination_account_id <> account_id AND category_id IS NULL) OR (type IN ('INCOME', 'EXPENSE') AND destination_account_id IS NULL))` [name: 'chk_transaction_structure']
+  }
 
   indexes {
     (user_id, transaction_date) [name: 'idx_transaction_user_date']
+
     (account_id, transaction_date) [name: 'idx_transaction_account_date']
+
     (destination_account_id, transaction_date) [name: 'idx_transaction_destination_date']
+
+    (id, user_id, currency) [unique, name: 'uk_transactions_id_user_currency']
   }
 }
 
@@ -102,11 +136,19 @@ Table bills {
   name varchar(100) [not null]
   description text
 
-  total_amount numeric(19,4) [not null, note: 'Positive amount validated in Java']
+  total_amount numeric(19,4) [not null]
   currency varchar(3) [not null]
 
   due_date date
-  created_at timestamptz [not null]
+  created_at timestamptz(6) [not null]
+
+  checks {
+    `total_amount > 0 AND total_amount <> 'NaN'::numeric` [name: 'chk_bill_total_amount']
+  }
+
+  indexes {
+    (id, user_id, currency) [unique, name: 'uk_bills_id_user_currency']
+  }
 }
 
 // ==========================================
@@ -118,47 +160,52 @@ Table bill_payments {
 
   user_id uuid [not null]
   bill_id uuid [not null]
-  transaction_id uuid [not null, unique]
+  transaction_id uuid [not null]
 
   currency varchar(3) [not null]
+
+  indexes {
+    transaction_id [unique, name: 'uk_bill_payments_transaction']
+  }
 }
 
 // ==========================================
-// RELATIONSHIPS
+// USER OWNERSHIP
 // ==========================================
 
-// User ownership
+Ref fk_accounts_user: accounts.user_id > users.id
 
-Ref user_accounts:
-  users.id < accounts.user_id
+Ref fk_categories_user: categories.user_id > users.id
 
-Ref user_categories:
-  users.id < categories.user_id
+Ref fk_transactions_user: transactions.user_id > users.id
 
-Ref user_transactions:
-  users.id < transactions.user_id
+Ref fk_bills_user: bills.user_id > users.id
 
-Ref user_bills:
-  users.id < bills.user_id
+Ref fk_bill_payments_user: bill_payments.user_id > users.id
 
-Ref user_bill_payments:
-  users.id < bill_payments.user_id
+// ==========================================
+// COMPOSITE FOREIGN KEYS
+// ==========================================
 
-// Transaction relationships
+// Account ownership and currency
 
-Ref transaction_account:
-  accounts.id < transactions.account_id
+Ref fk_transactions_account_owner: transactions.(account_id, user_id, currency) > accounts.(id, user_id, currency)
 
-Ref transfer_destination:
-  accounts.id < transactions.destination_account_id
+// Transfer destination ownership and currency
+// Nullable destination uses MATCH SIMPLE
 
-Ref transaction_category:
-  categories.id < transactions.category_id
+Ref fk_transactions_destination_owner: transactions.(destination_account_id, user_id, currency) > accounts.(id, user_id, currency)
 
-// Billing relationships
+// Category ownership and type compatibility
+// Nullable category uses MATCH SIMPLE
 
-Ref bill_payment:
-  bills.id < bill_payments.bill_id
+Ref fk_transactions_category_owner_type: transactions.(category_id, user_id, type) > categories.(id, user_id, type)
 
-Ref payment_transaction:
-  transactions.id - bill_payments.transaction_id
+// Bill ownership and currency
+
+Ref fk_bill_payments_bill_owner: bill_payments.(bill_id, user_id, currency) > bills.(id, user_id, currency)
+
+// Payment transaction ownership and currency
+
+Ref fk_bill_payments_transaction_owner: transactions.(id, user_id, currency) - bill_payments.(transaction_id, user_id, currency)
+
