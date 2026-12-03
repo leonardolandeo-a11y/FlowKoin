@@ -3,7 +3,7 @@ spring:
     name: FlowKoin
   docker:
     compose:
-      enabled: true
+      enabled: false
   jpa:
     hibernate:
       ddl-auto: validate
