@@ -21,6 +21,10 @@ public class User {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @NotBlank
     @Size(max = 100)
     @Column(nullable = false,length = 100)

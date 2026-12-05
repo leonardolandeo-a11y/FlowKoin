@@ -23,6 +23,10 @@ public class Account {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
     @JoinColumn(name = "user_id",nullable = false)
     private User user;
@@ -78,4 +82,12 @@ public class Account {
         this.openingBalance = DomainValidation.money(openingBalance);
     }
 
+    public void rename(String name) {
+
+        this.name = DomainValidation.requiredText(
+                name,
+                "Account name",
+                100
+        );
+    }
 }

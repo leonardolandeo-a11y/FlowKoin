@@ -10,7 +10,7 @@ Project FlowKoin {
 
 Table users {
   id uuid [pk, not null]
-
+  version bigint [not null, default: 0]
   name varchar(100) [not null]
   email varchar(254) [not null]
   password_hash varchar(255) [not null]
@@ -30,6 +30,7 @@ Table users {
 
 Table accounts {
   id uuid [pk, not null]
+  version bigint [not null, default: 0]
   user_id uuid [not null]
 
   name varchar(100) [not null]
@@ -59,6 +60,7 @@ Table accounts {
 
 Table categories {
   id uuid [pk, not null]
+  version bigint [not null, default: 0]
   user_id uuid [not null]
 
   name varchar(100) [not null]
@@ -82,7 +84,7 @@ Table categories {
 
 Table transactions {
   id uuid [pk, not null]
-
+  version bigint [not null, default: 0]
   user_id uuid [not null]
   account_id uuid [not null]
   destination_account_id uuid
@@ -131,6 +133,7 @@ Table transactions {
 
 Table bills {
   id uuid [pk, not null]
+  version bigint [not null, default: 0]
   user_id uuid [not null]
 
   name varchar(100) [not null]
