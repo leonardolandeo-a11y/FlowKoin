@@ -2,15 +2,17 @@
 package com.flowkoin.repository;
 
 import com.flowkoin.model.billing.Bill;
-
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -125,5 +127,18 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
             @Param("userId") UUID userId,
             @Param("asOfDate") LocalDate asOfDate,
             Pageable pageable
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query("""
+        SELECT b
+        FROM Bill b
+        WHERE b.id = :billId
+          AND b.user.id = :userId
+    """)
+    Optional<Bill> findByIdForUpdate(
+            @Param("billId") UUID billId,
+            @Param("userId") UUID userId
     );
 }

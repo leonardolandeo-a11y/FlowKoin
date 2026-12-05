@@ -111,4 +111,28 @@ public interface BillPaymentRepository
             @Param("billId") UUID billId,
             @Param("asOfDate") LocalDate asOfDate
     );
+
+
+    @Transactional(readOnly = true)
+    @Query(value = """
+    SELECT COALESCE(
+        (
+            SELECT SUM(t.amount)
+            FROM bill_payments bp
+            JOIN transactions t
+                ON t.id = bp.transaction_id
+            WHERE bp.bill_id = b.id
+              AND t.type = 'EXPENSE'
+              AND t.status = 'CONFIRMED'
+        ),
+        0
+    )
+    FROM bills b
+    WHERE b.id = :billId
+      AND b.user_id = :userId
+    """, nativeQuery = true)
+    Optional<BigDecimal> findTotalConfirmedPaidAmount(
+            @Param("userId") UUID userId,
+            @Param("billId") UUID billId
+    );
 }
