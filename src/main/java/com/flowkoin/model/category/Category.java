@@ -30,7 +30,7 @@ public class Category {
     private Long version;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id",nullable = false)
+    @JoinColumn(name = "user_id",nullable = false, updatable = false)
     private User user;
 
     @NotBlank
@@ -39,7 +39,7 @@ public class Category {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 10, updatable = false)
     private CategoryType type;
 
     @Column(name ="is_active", nullable = false)
@@ -62,6 +62,17 @@ public class Category {
         this.type = Objects.requireNonNull(type);
     }
 
+    public void rename(String name) {
+        this.name = DomainValidation.requiredText(
+                name, "Category name", 100
+        );
+    }
 
+    public void deactivate() {
+        this.active = false;
+    }
 
+    public void reactivate() {
+        this.active = true;
+    }
 }
