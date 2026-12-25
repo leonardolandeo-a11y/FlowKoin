@@ -41,6 +41,7 @@ abstract class FinancialIntegrationTest {
     static final TransactionStatus PENDING = TransactionStatus.PENDING;
     static final TransactionStatus CONFIRMED = TransactionStatus.CONFIRMED;
 
+    @Autowired AccountService accountService;
     @Autowired TransactionService transactionService;
     @Autowired TransactionLifecycleService lifecycleService;
     @Autowired BillPaymentService billPaymentService;
