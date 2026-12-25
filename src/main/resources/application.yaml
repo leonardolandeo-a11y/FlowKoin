@@ -14,6 +14,23 @@ spring:
     validate-on-migrate: true
     baseline-on-migrate: false
     clean-disabled: true
+  session:
+    timeout: 30m
+    jdbc:
+      # Flyway creates the tables.
+      initialize-schema: never
+  autoconfigure:
+    # Users come from the database; no generated default user.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+server:
+  servlet:
+    session:
+      cookie:
+        name: FLOWKOIN_SESSION
+        http-only: true
+        secure: true
+        same-site: strict
 
 flowkoin:
   # Calendar used to decide the current day of balances.
@@ -21,3 +38,7 @@ flowkoin:
   financial:
     # Longest wait for each lock in a balance-affecting operation.
     lock-timeout: 5s
+  security:
+    registration-enabled: true
+    # BCrypt cost: each step doubles the time of a password check.
+    password-strength: 12

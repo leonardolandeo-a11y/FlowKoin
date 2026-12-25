@@ -1,5 +1,10 @@
 server:
   port: 8081
+  servlet:
+    session:
+      cookie:
+        # Local development uses plain HTTP.
+        secure: false
 
 spring:
   docker:
