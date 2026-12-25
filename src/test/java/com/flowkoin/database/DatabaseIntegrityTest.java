@@ -21,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -673,13 +674,14 @@ class DatabaseIntegrityTest {
                     category_id, type,
                     amount, currency,
                     source, status,
-                    transaction_date, created_at
+                    transaction_date, created_at,
+                    confirmed_at
                 )
                 VALUES (
                     ?, ?, ?, ?, ?, ?,
                     CAST(? AS NUMERIC), ?,
                     'MANUAL', 'CONFIRMED',
-                    CURRENT_DATE, NOW()
+                    CURRENT_DATE, NOW(), NOW()
                 )
                 """,
                 id,
@@ -746,5 +748,74 @@ class DatabaseIntegrityTest {
 
             statement.executeUpdate();
         }
+    }
+
+
+    // ==========================================
+    // LIFECYCLE AND IDEMPOTENCY CONSTRAINTS
+    // ==========================================
+
+    private void updateTransaction(UUID id, String assignments) throws SQLException {
+        execute("UPDATE transactions SET " + assignments + " WHERE id = ?", id);
+    }
+
+    private UUID createExpense() throws SQLException {
+        return createTransaction(
+                userA, accountA, null, null, "EXPENSE", "10", "PEN"
+        );
+    }
+
+    @Test
+    void shouldRejectInconsistentLifecycleMetadata() throws SQLException {
+
+        UUID id = createExpense();
+
+        for (String invalid : List.of(
+                "confirmed_at = NULL",
+                "status = 'PENDING'",
+                "status = 'REVERSED'",
+                "status = 'REVERSED', reversed_at = NOW()",
+                "status = 'REVERSED', reversed_at = NOW(), reversal_reason = ' '",
+                "reversed_at = NOW(), reversal_reason = 'x'",
+                "status = 'CANCELLED', cancelled_at = NOW(), cancellation_reason = 'x'",
+                "status = 'CANCELLED', confirmed_at = NULL, cancelled_at = NOW()"
+        )) {
+            assertRejected(
+                    "23514",
+                    "chk_transaction_lifecycle",
+                    () -> updateTransaction(id, invalid)
+            );
+        }
+
+        updateTransaction(id, "status = 'REVERSED', reversed_at = NOW(), reversal_reason = 'x'");
+    }
+
+    @Test
+    void shouldEnforceIdempotencyKeys() throws SQLException {
+
+        String identified = "idempotency_key = 'key', request_fingerprint = REPEAT('a', 64)";
+        UUID first = createExpense();
+        UUID second = createExpense();
+
+        for (String invalid : List.of(
+                "idempotency_key = 'key'",
+                "request_fingerprint = REPEAT('a', 64)",
+                "idempotency_key = ' ', request_fingerprint = REPEAT('a', 64)",
+                "idempotency_key = 'key', request_fingerprint = 'short'"
+        )) {
+            assertRejected(
+                    "23514",
+                    "chk_transaction_idempotency",
+                    () -> updateTransaction(first, invalid)
+            );
+        }
+
+        updateTransaction(first, identified);
+
+        assertRejected(
+                "23505",
+                "uk_transactions_user_idempotency_key",
+                () -> updateTransaction(second, identified)
+        );
     }
 }

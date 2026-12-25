@@ -26,6 +26,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -165,23 +166,11 @@ class TransactionRepositoryTest {
                 TransactionStatus.CONFIRMED
         );
 
-        // The current entity does not expose
-        // a reversal operation yet.
-
-        entityManager.createQuery("""
-                UPDATE Transaction t
-                SET t.status = :status
-                WHERE t.id = :id
-                """)
-                .setParameter(
-                        "status",
-                        TransactionStatus.REVERSED
-                )
-                .setParameter(
-                        "id",
-                        reversedIncome.getId()
-                )
-                .executeUpdate();
+        reversedIncome.reverse(
+                Instant.now(),
+                "Registered by mistake"
+        );
+        entityManager.flush();
 
         // First day of the next month.
 
