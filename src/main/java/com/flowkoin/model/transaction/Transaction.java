@@ -45,39 +45,39 @@ public class Transaction {
     private Long version;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false,length = 10)
+    @Column(nullable = false,length = 10, updatable = false)
     private TransactionType type;
 
     @Positive
     @Digits(integer = 15, fraction = 4)
-    @Column(nullable = false, precision = 19, scale = 4)
+    @Column(nullable = false, precision = 19, scale = 4, updatable = false)
     private BigDecimal amount;
 
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "transaction_date",nullable = false)
+    @Column(name = "transaction_date",nullable = false, updatable = false)
     private LocalDate transactionDate;
 
     @Column(name = "created_at",nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
-    @Column(nullable = false, length = 3)
+    @Column(nullable = false, length = 3, updatable = false)
     private String currency;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 20, updatable = false)
     private TransactionSource source;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 15)
     private TransactionStatus status;
 
-    @Column(name = "occurred_at")
+    @Column(name = "occurred_at", updatable = false)
     private Instant occurredAt;
 
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
-    @JoinColumn(name = "user_id",nullable = false)
+    @JoinColumn(name = "user_id",nullable = false, updatable = false)
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -85,12 +85,39 @@ public class Transaction {
     private Category category;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id",nullable = false)
+    @JoinColumn(name = "account_id",nullable = false, updatable = false)
     private Account account;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "destination_account_id")
+    @JoinColumn(name = "destination_account_id", updatable = false)
     private Account destinationAccount;
+
+    // Audit metadata of each state transition.
+
+    @Column(name = "confirmed_at")
+    private Instant confirmedAt;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "cancellation_reason", length = 500)
+    private String cancellationReason;
+
+    @Column(name = "reversed_at")
+    private Instant reversedAt;
+
+    @Column(name = "reversal_reason", length = 500)
+    private String reversalReason;
+
+    // Set only by migration V5: audit data of this row may be unknown.
+    @Column(name = "legacy_audit", nullable = false, insertable = false, updatable = false)
+    private boolean legacyAudit;
+
+    @Column(name = "idempotency_key", length = 100, updatable = false)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64, updatable = false)
+    private String requestFingerprint;
 
     protected Transaction(){}
 
@@ -122,10 +149,15 @@ public class Transaction {
         this.source = Objects.requireNonNull(source);
         this.status = Objects.requireNonNull(status);
 
-        if (this.status == TransactionStatus.REVERSED) {
+        if (this.status != TransactionStatus.PENDING
+                && this.status != TransactionStatus.CONFIRMED) {
             throw new IllegalArgumentException(
-                    "New transactions cannot be reversed"
+                    "New transactions must be pending or confirmed"
             );
+        }
+
+        if (this.status == TransactionStatus.CONFIRMED) {
+            this.confirmedAt = this.createdAt;
         }
 
         validate();
@@ -253,8 +285,63 @@ public class Transaction {
                 status
         );
     }
+    // ==========================================
+    // TRANSACTION STATE TRANSITIONS
+    // ==========================================
 
 
+    public void requireTransitionTo(TransactionStatus target){
+        if (!status.canTransitionTo(target)){
+            throw new IllegalStateException(
+                    "Transaction cannot change from " + status + " to " + target
+            );
+        }
+    }
 
+    public void confirm(Instant confirmedAt){
+        requireTransitionTo(TransactionStatus.CONFIRMED);
 
+        this.confirmedAt = Objects.requireNonNull(confirmedAt);
+        this.status = TransactionStatus.CONFIRMED;
+    }
+
+    public void cancel(Instant cancelledAt, String reason){
+        requireTransitionTo(TransactionStatus.CANCELLED);
+
+        this.cancellationReason = transitionReason(reason);
+        this.cancelledAt = Objects.requireNonNull(cancelledAt);
+        this.status = TransactionStatus.CANCELLED;
+    }
+
+    // Corrects an erroneous record. A real refund is a new INCOME instead.
+    public void reverse(Instant reversedAt, String reason){
+        requireTransitionTo(TransactionStatus.REVERSED);
+
+        this.reversalReason = transitionReason(reason);
+        this.reversedAt = Objects.requireNonNull(reversedAt);
+        this.status = TransactionStatus.REVERSED;
+    }
+
+    public static String transitionReason(String reason){
+        return DomainValidation.requiredText(reason, "Reason", 500);
+    }
+
+    // ==========================================
+    // IDEMPOTENT REGISTRATION
+    // ==========================================
+
+    public void identifyRequest(String idempotencyKey, String requestFingerprint){
+        if (id != null || this.idempotencyKey != null){
+            throw new IllegalStateException(
+                    "The request can only be identified once, before persistence"
+            );
+        }
+
+        this.idempotencyKey = DomainValidation.requiredText(
+                idempotencyKey, "Idempotency key", 100
+        );
+        this.requestFingerprint = DomainValidation.requiredText(
+                requestFingerprint, "Request fingerprint", 64
+        );
+    }
 }

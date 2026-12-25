@@ -14,3 +14,8 @@ spring:
     validate-on-migrate: true
     baseline-on-migrate: false
     clean-disabled: true
+
+flowkoin:
+  financial:
+    # Longest wait for each lock in a balance-affecting operation.
+    lock-timeout: 5s

@@ -2,16 +2,19 @@
 package com.flowkoin.repository;
 
 import com.flowkoin.model.transaction.Transaction;
+import com.flowkoin.repository.projection.TransactionLockTargets;
 import com.flowkoin.repository.projection.TransactionTypeTotal;
-
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -167,5 +170,85 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("userId") UUID userId,
             @Param("accountId") UUID accountId,
             @Param("asOfDate") LocalDate asOfDate
+    );
+
+    @Transactional(readOnly = true)
+    @Query(value = """
+    SELECT
+        t.account_id AS "accountId",
+        t.destination_account_id AS "destinationAccountId"
+    FROM transactions t
+    WHERE t.id = :transactionId
+      AND t.user_id = :userId
+    """, nativeQuery = true)
+    Optional<TransactionLockTargets> findLockTargets(
+            @Param("transactionId") UUID transactionId,
+            @Param("userId") UUID userId
+    );
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query("""
+    SELECT t
+    FROM Transaction t
+    WHERE t.id = :transactionId
+      AND t.user.id = :userId
+    """)
+    Optional<Transaction> findByIdForUpdate(
+            @Param("transactionId") UUID transactionId,
+            @Param("userId") UUID userId
+    );
+
+    // ==========================================
+    // LOWEST CONFIRMED BALANCE FROM A DATE ONWARD
+    // ==========================================
+    // End-of-day balance on :fromDate and on every later day
+    // with movements. Earlier movements collapse into :fromDate.
+
+    @Transactional(readOnly = true)
+    @Query(value = """
+            WITH movements AS (
+                SELECT CAST(:fromDate AS DATE) AS day,
+                       CAST(0 AS NUMERIC) AS amount
+                UNION ALL
+                SELECT GREATEST(t.transaction_date, CAST(:fromDate AS DATE)),
+                       CASE
+                           WHEN t.type = 'INCOME' THEN t.amount
+                           WHEN t.type = 'TRANSFER'
+                               AND t.destination_account_id = :accountId
+                               THEN t.amount
+                           ELSE -t.amount
+                       END
+                FROM transactions t
+                WHERE t.user_id = :userId
+                    AND t.status = 'CONFIRMED'
+                    AND (
+                        t.account_id = :accountId
+                        OR t.destination_account_id = :accountId
+                    )
+            ),
+            balances AS (
+                SELECT SUM(SUM(m.amount)) OVER (ORDER BY m.day) AS balance
+                FROM movements m
+                GROUP BY m.day
+            )
+            SELECT a.opening_balance + (SELECT MIN(b.balance) FROM balances b)
+            FROM accounts a
+            WHERE a.id = :accountId
+                AND a.user_id = :userId
+            """, nativeQuery = true)
+    Optional<BigDecimal> findLowestConfirmedBalanceFrom(
+            @Param("userId") UUID userId,
+            @Param("accountId") UUID accountId,
+            @Param("fromDate") LocalDate fromDate
+    );
+
+    // ==========================================
+    // IDEMPOTENT REGISTRATION
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    Optional<Transaction> findByUser_IdAndIdempotencyKey(
+            UUID userId,
+            String idempotencyKey
     );
 }
