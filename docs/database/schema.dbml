@@ -1,7 +1,7 @@
 
 Project FlowKoin {
   database_type: 'PostgreSQL'
-  Note: 'FlowKoin - Personal Financial Management System - Flyway V7'
+  Note: 'FlowKoin - Personal Financial Management System - Flyway V8'
 }
 
 // ==========================================
@@ -74,6 +74,8 @@ Table categories {
 
   indexes {
     (user_id, name, type) [unique, name: 'uk_category_user_name_type']
+
+    (user_id, `LOWER(name)`, type) [unique, name: 'uk_category_user_lower_name_type']
 
     (id, user_id, type) [unique, name: 'uk_categories_id_user_type']
   }
