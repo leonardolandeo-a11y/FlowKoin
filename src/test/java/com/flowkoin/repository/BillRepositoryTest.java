@@ -26,6 +26,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -163,10 +164,7 @@ class BillRepositoryTest {
                 AS_OF_DATE.minusDays(1)
         );
 
-        changeTransactionStatus(
-                reversedPayment,
-                TransactionStatus.REVERSED
-        );
+        reverse(reversedPayment);
 
         // Simulate an associated transaction whose
         // status has subsequently become pending.
@@ -178,10 +176,7 @@ class BillRepositoryTest {
                 AS_OF_DATE.minusDays(1)
         );
 
-        changeTransactionStatus(
-                pendingPayment,
-                TransactionStatus.PENDING
-        );
+        makePending(pendingPayment);
 
         // Future-dated confirmed payment.
 
@@ -274,17 +269,22 @@ class BillRepositoryTest {
         return transaction;
     }
 
-    private void changeTransactionStatus(
-            Transaction transaction,
-            TransactionStatus status
-    ) {
+    private void reverse(Transaction transaction) {
+
+        transaction.reverse(Instant.now(), "Registered by mistake");
+        entityManager.flush();
+    }
+
+    // Not a real transition: only builds a pending payment.
+    private void makePending(Transaction transaction) {
 
         entityManager.createQuery("""
-                UPDATE Transaction t
-                SET t.status = :status
-                WHERE t.id = :id
-                """)
-                .setParameter("status", status)
+                        UPDATE Transaction t
+                        SET t.status = :status,
+                            t.confirmedAt = NULL
+                        WHERE t.id = :id
+                        """)
+                .setParameter("status", TransactionStatus.PENDING)
                 .setParameter("id", transaction.getId())
                 .executeUpdate();
     }

@@ -135,4 +135,17 @@ public interface BillPaymentRepository
             @Param("userId") UUID userId,
             @Param("billId") UUID billId
     );
+
+
+    @Transactional(readOnly = true)
+    @Query("""
+    SELECT bp.bill.id
+    FROM BillPayment bp
+    WHERE bp.transaction.id = :transactionId
+      AND bp.user.id = :userId
+    """)
+    Optional<UUID> findBillIdByTransactionIdAndUserId(
+            @Param("transactionId") UUID transactionId,
+            @Param("userId") UUID userId
+    );
 }

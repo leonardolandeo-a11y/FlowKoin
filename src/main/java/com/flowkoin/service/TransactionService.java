@@ -1,148 +1,235 @@
 package com.flowkoin.service;
 
 import com.flowkoin.model.account.Account;
+import com.flowkoin.model.category.Category;
 import com.flowkoin.model.common.DomainValidation;
 import com.flowkoin.model.transaction.Transaction;
 import com.flowkoin.model.transaction.TransactionSource;
 import com.flowkoin.model.transaction.TransactionStatus;
-import com.flowkoin.repository.AccountRepository;
-import com.flowkoin.repository.TransactionRepository;
+import com.flowkoin.model.transaction.TransactionType;
+import com.flowkoin.repository.CategoryRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
-import java.sql.Connection;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class TransactionService {
-    private final AccountRepository accountRepository;
-    private final TransactionRepository transactionRepository;
 
-    public TransactionService(
-            AccountRepository accountRepository,
-            TransactionRepository transactionRepository
+    private final CategoryRepository categoryRepository;
+    private final FinancialLockManager lockManager;
+    private final IdempotencyGuard idempotencyGuard;
+    private final SpendingPolicy spendingPolicy;
+
+    TransactionService(
+            CategoryRepository categoryRepository,
+            FinancialLockManager lockManager,
+            IdempotencyGuard idempotencyGuard,
+            SpendingPolicy spendingPolicy
+    ) {
+        this.categoryRepository = categoryRepository;
+        this.lockManager = lockManager;
+        this.idempotencyGuard = idempotencyGuard;
+        this.spendingPolicy = spendingPolicy;
+    }
+
+    // ==========================================
+    // INCOME AND EXPENSE REGISTRATION
+    // ==========================================
+
+    // categoryId, description and idempotencyKey are optional.
+    @FinancialOperation
+    public UUID registerIncome(
+            UUID userId,
+            UUID accountId,
+            UUID categoryId,
+            BigDecimal amount,
+            LocalDate transactionDate,
+            String description,
+            TransactionStatus status,
+            String idempotencyKey
+    ) {
+        return registerMovement(
+                TransactionType.INCOME, userId, accountId, categoryId, amount,
+                transactionDate, description, status, idempotencyKey
+        );
+    }
+
+    @FinancialOperation
+    public UUID registerExpense(
+            UUID userId,
+            UUID accountId,
+            UUID categoryId,
+            BigDecimal amount,
+            LocalDate transactionDate,
+            String description,
+            TransactionStatus status,
+            String idempotencyKey
+    ) {
+        return registerMovement(
+                TransactionType.EXPENSE, userId, accountId, categoryId, amount,
+                transactionDate, description, status, idempotencyKey
+        );
+    }
+
+    private UUID registerMovement(
+            TransactionType type,
+            UUID userId,
+            UUID accountId,
+            UUID categoryId,
+            BigDecimal amount,
+            LocalDate transactionDate,
+            String description,
+            TransactionStatus status,
+            String idempotencyKey
     ) {
 
-        this.accountRepository = accountRepository;
-        this.transactionRepository = transactionRepository;
-    }
+        Objects.requireNonNull(userId, "User is required");
+        Objects.requireNonNull(accountId, "Account is required");
+        Objects.requireNonNull(transactionDate, "Transaction date is required");
+        Objects.requireNonNull(status, "Status is required");
 
-    // ==========================================
-    // TRANSACTION COMPATIBILITY
-    // ==========================================
+        BigDecimal movementAmount = DomainValidation.positiveMoney(amount);
 
-    private void requireCompatibleTransaction() {
+        IdempotentRequest request = IdempotentRequest.of(
+                idempotencyKey, type.name(), accountId, categoryId,
+                movementAmount.toPlainString(), transactionDate, description, status
+        );
 
-        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        lockManager.begin();
 
-        if (!Integer.valueOf(Connection.TRANSACTION_READ_COMMITTED).equals(isolation)
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+        Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
-            throw new IllegalStateException(
-                    "Transfer requires a writable "
-                            + "READ_COMMITTED transaction"
-            );
+        if (original.isPresent()) {
+            return original.get().getId();
         }
-    }
-    // ==========================================
-    // OWNERSHIP-AWARE ACCOUNT LOCKING
-    // ==========================================
 
-    private Account lockAccount(
-            UUID accountId,
-            UUID userId
-    ){
-        return accountRepository.findByIdForUpdate(accountId,userId)
-                .orElseThrow(()-> new NoSuchElementException("Account not found"));
+        Account account = lockManager
+                .lockAccounts(userId, List.of(accountId))
+                .get(accountId);
+
+        if (!account.isActive()) {
+            throw new IllegalStateException("Account is inactive");
+        }
+
+        Transaction transaction = Transaction.movement(
+                account,
+                findActiveCategory(categoryId, userId),
+                type,
+                movementAmount,
+                transactionDate,
+                null,
+                description,
+                TransactionSource.MANUAL,
+                status
+        );
+
+        // Pending expenses reserve nothing: funds are checked on confirmation.
+        if (type == TransactionType.EXPENSE && status == TransactionStatus.CONFIRMED) {
+            spendingPolicy.requireFunds(account, movementAmount, transactionDate);
+        }
+
+        return idempotencyGuard.save(transaction, request).getId();
     }
+
+    private Category findActiveCategory(UUID categoryId, UUID userId) {
+
+        if (categoryId == null) {
+            return null;
+        }
+
+        return categoryRepository.findByIdAndUser_IdAndActiveTrue(categoryId, userId)
+                .orElseThrow(() -> new NoSuchElementException("Category not found"));
+    }
+
     // ==========================================
     // ATOMIC INTERNAL TRANSFER
     // ==========================================
 
-    @Transactional(
-            propagation = Propagation.REQUIRED,
-            isolation = Isolation.READ_COMMITTED
-    )
+    @FinancialOperation
     public UUID registerTransfer(
-        UUID userId,
-        UUID originAccountId,
-        UUID destinationAccountId,
-        BigDecimal amount,
-        LocalDate transactionDate,
-        String description
-    ){
-        requireCompatibleTransaction();
-        Objects.requireNonNull(
-                userId,
-                "User is required"
+            UUID userId,
+            UUID originAccountId,
+            UUID destinationAccountId,
+            BigDecimal amount,
+            LocalDate transactionDate,
+            String description
+    ) {
+        return transfer(
+                userId, originAccountId, destinationAccountId,
+                amount, transactionDate, description, null
         );
+    }
 
-        Objects.requireNonNull(
-                originAccountId,
-                "Origin account is required"
+    @FinancialOperation
+    public UUID registerTransfer(
+            UUID userId,
+            UUID originAccountId,
+            UUID destinationAccountId,
+            BigDecimal amount,
+            LocalDate transactionDate,
+            String description,
+            String idempotencyKey
+    ) {
+        return transfer(
+                userId, originAccountId, destinationAccountId,
+                amount, transactionDate, description, idempotencyKey
         );
+    }
 
-        Objects.requireNonNull(
-                destinationAccountId,
-                "Destination account is required"
-        );
+    private UUID transfer(
+            UUID userId,
+            UUID originAccountId,
+            UUID destinationAccountId,
+            BigDecimal amount,
+            LocalDate transactionDate,
+            String description,
+            String idempotencyKey
+    ) {
 
-        Objects.requireNonNull(
-                transactionDate,
-                "Transaction date is required"
-        );
+        Objects.requireNonNull(userId, "User is required");
+        Objects.requireNonNull(originAccountId, "Origin account is required");
+        Objects.requireNonNull(destinationAccountId, "Destination account is required");
+        Objects.requireNonNull(transactionDate, "Transaction date is required");
 
         BigDecimal transferAmount = DomainValidation.positiveMoney(amount);
-        // ======================================
-        // 1. PREVENT SELF-TRANSFERS
-        // ======================================
-        if (originAccountId.equals(destinationAccountId)){
+
+        if (originAccountId.equals(destinationAccountId)) {
             throw new IllegalArgumentException("Origin and destination must be different");
         }
 
-        // ======================================
-        // 2. DETERMINE GLOBAL LOCK ORDER
-        // ======================================
+        IdempotentRequest request = IdempotentRequest.of(
+                idempotencyKey, TransactionType.TRANSFER.name(),
+                originAccountId, destinationAccountId,
+                transferAmount.toPlainString(), transactionDate, description
+        );
 
-        boolean originFirst = originAccountId.compareTo(destinationAccountId) < 0;
+        lockManager.begin();
 
+        Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
-        UUID firstAccountId = originFirst ? originAccountId: destinationAccountId;
-        UUID secondAccountId = originFirst ? destinationAccountId: originAccountId;
+        if (original.isPresent()) {
+            return original.get().getId();
+        }
 
-        // ======================================
-        // 3. ACQUIRE ACCOUNT LOCKS
-        // ======================================
-        Account firstAccount = lockAccount(firstAccountId, userId);
-        Account secondAccount = lockAccount(secondAccountId,userId);
-        // ======================================
-        // 4. RESTORE FINANCIAL DIRECTION
-        // ======================================
+        Map<UUID, Account> accounts = lockManager.lockAccounts(
+                userId, List.of(originAccountId, destinationAccountId)
+        );
 
-        Account origin = originFirst ? firstAccount: secondAccount;
-        Account destination = originFirst ? secondAccount : firstAccount;
-        // ======================================
-        // 5. VALIDATE ACCOUNT STATUS
-        // ======================================
-        if(!origin.isActive() || !destination.isActive()){
+        Account origin = accounts.get(originAccountId);
+        Account destination = accounts.get(destinationAccountId);
+
+        if (!origin.isActive() || !destination.isActive()) {
             throw new IllegalStateException("Both accounts must be active");
         }
-        // ======================================
-        // 6. VALIDATE CURRENCY
-        // ======================================
-        if (!origin.getCurrency().equals(destination.getCurrency())){
-            throw new IllegalArgumentException("Cross-currency transfers are not supported");
-        }
-        // ======================================
-        // 7. CREATE TRANSFER
-        // ======================================
+
+        // The factory validates ownership and currency.
         Transaction transaction = Transaction.transfer(
                 origin,
                 destination,
@@ -153,10 +240,9 @@ public class TransactionService {
                 TransactionSource.MANUAL,
                 TransactionStatus.CONFIRMED
         );
-        // ======================================
-        // 8. PERSIST TRANSFER
-        // ======================================
-        return transactionRepository.saveAndFlush(transaction).getId();
-    }
 
+        spendingPolicy.requireFunds(origin, transferAmount, transactionDate);
+
+        return idempotencyGuard.save(transaction, request).getId();
+    }
 }

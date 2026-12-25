@@ -17,19 +17,19 @@ public class BillPayment {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(nullable = false, length = 3)
+    @Column(nullable = false, length = 3, updatable = false)
     private String currency;
 
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "user_id", nullable = false, updatable = false)
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
-    @JoinColumn(name = "bill_id",nullable = false)
+    @JoinColumn(name = "bill_id",nullable = false, updatable = false)
     private Bill bill;
 
     @OneToOne(fetch = FetchType.LAZY,optional = false)
-    @JoinColumn(name = "transaction_id",nullable = false,unique = true)
+    @JoinColumn(name = "transaction_id",nullable = false,unique = true, updatable = false)
     private Transaction transaction;
     protected BillPayment() {
     }
