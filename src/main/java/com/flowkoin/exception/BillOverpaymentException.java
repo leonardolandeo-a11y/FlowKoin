@@ -15,4 +15,18 @@ public class BillOverpaymentException extends RuntimeException {
                         + ", remaining bill amount: " + remaining
         );
     }
+
+    private BillOverpaymentException(String message) {
+        super(message);
+    }
+
+    public static BillOverpaymentException totalBelowPaid(
+            BigDecimal total,
+            BigDecimal paid
+    ) {
+        return new BillOverpaymentException(
+                "Requested total: " + total
+                        + ", amount already paid: " + paid
+        );
+    }
 }

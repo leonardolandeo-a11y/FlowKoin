@@ -75,7 +75,7 @@ public class TransactionLifecycleService {
         }
 
         if (resources.bill() != null) {
-            spendingPolicy.requireWithinOutstanding(
+            spendingPolicy.requirePayable(
                     resources.bill(), transaction.getAmount()
             );
         }

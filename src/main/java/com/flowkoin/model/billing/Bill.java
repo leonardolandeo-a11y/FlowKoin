@@ -42,7 +42,7 @@ public class Bill {
     @Column(name = "total_amount",nullable = false,precision = 19,scale = 4)
     private BigDecimal totalAmount;
 
-    @Column(nullable = false,length = 3)
+    @Column(nullable = false,length = 3, updatable = false)
     private String currency;
 
     @Column(name = "due_date")
@@ -53,8 +53,16 @@ public class Bill {
 
 
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
-    @JoinColumn(name = "user_id",nullable = false)
+    @JoinColumn(name = "user_id",nullable = false, updatable = false)
     private User user;
+    // Both are null while the bill is active.
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "cancellation_reason", length = 500)
+    private String cancellationReason;
+
     protected Bill() {
     }
     public Bill(
@@ -81,5 +89,41 @@ public class Bill {
                 DomainValidation.currency(currency);
 
         this.dueDate = dueDate;
+    }
+
+    // Replaces all three values; description and dueDate are optional.
+    public void updateDetails(String name, String description, LocalDate dueDate) {
+        requireActive();
+
+        this.name = DomainValidation.requiredText(name, "Bill name", 100);
+        this.description = description;
+        this.dueDate = dueDate;
+    }
+
+    public void changeTotalAmount(BigDecimal totalAmount) {
+        requireActive();
+
+        this.totalAmount = DomainValidation.positiveMoney(totalAmount);
+    }
+
+    public boolean isCancelled() {
+        return cancelledAt != null;
+    }
+
+    public void requireActive() {
+        if (isCancelled()) {
+            throw new IllegalStateException("Bill is cancelled");
+        }
+    }
+
+    public void cancel(Instant cancelledAt, String reason) {
+        requireActive();
+
+        this.cancellationReason = normalizeReason(reason);
+        this.cancelledAt = Objects.requireNonNull(cancelledAt);
+    }
+
+    public static String normalizeReason(String reason) {
+        return DomainValidation.requiredText(reason, "Reason", 500);
     }
 }

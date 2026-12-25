@@ -51,7 +51,9 @@ class SpendingPolicy {
     }
 
     // The bill must already be locked. Counts confirmed payments of any date.
-    void requireWithinOutstanding(Bill bill, BigDecimal amount) {
+    void requirePayable(Bill bill, BigDecimal amount) {
+
+        bill.requireActive();
 
         BigDecimal paidAmount = billPaymentRepository
                 .findTotalConfirmedPaidAmount(bill.getUser().getId(), bill.getId())

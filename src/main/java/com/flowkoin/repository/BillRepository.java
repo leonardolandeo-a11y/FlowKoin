@@ -51,7 +51,8 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
 
     @Transactional(readOnly = true)
     @Query(value = """
-        SELECT b.total_amount - COALESCE(
+        SELECT CASE WHEN b.cancelled_at IS NOT NULL THEN 0 ELSE
+                b.total_amount - COALESCE(
             (
                 SELECT SUM(t.amount)
                 FROM bill_payments bp
@@ -64,6 +65,7 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
             ),
             0
         )
+                END
         FROM bills b
         WHERE b.id = :billId
           AND b.user_id = :userId
@@ -85,6 +87,7 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
             SELECT b
             FROM Bill b
             WHERE b.user.id = :userId
+              AND b.cancelledAt IS NULL
               AND b.dueDate < :asOfDate
               AND b.totalAmount > COALESCE(
                   (
@@ -106,6 +109,7 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
             SELECT COUNT(b)
             FROM Bill b
             WHERE b.user.id = :userId
+              AND b.cancelledAt IS NULL
               AND b.dueDate < :asOfDate
               AND b.totalAmount > COALESCE(
                   (
