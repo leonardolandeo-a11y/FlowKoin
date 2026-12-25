@@ -1,7 +1,7 @@
 
 Project FlowKoin {
   database_type: 'PostgreSQL'
-  Note: 'FlowKoin - Personal Financial Management System - Flyway V8'
+  Note: 'FlowKoin - Personal Financial Management System - Flyway V9'
 }
 
 // ==========================================
@@ -163,12 +163,19 @@ Table bills {
   due_date date
   created_at timestamptz(6) [not null]
 
+  cancelled_at timestamptz(6)
+  cancellation_reason varchar(500)
+
   checks {
     `total_amount > 0 AND total_amount <> 'NaN'::numeric` [name: 'chk_bill_total_amount']
+
+    `((cancelled_at IS NULL AND cancellation_reason IS NULL) OR (cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL AND BTRIM(cancellation_reason) <> ''))` [name: 'chk_bill_cancellation']
   }
 
   indexes {
     (id, user_id, currency) [unique, name: 'uk_bills_id_user_currency']
+
+    (user_id, due_date) [name: 'idx_bills_user_due_date']
   }
 }
 
