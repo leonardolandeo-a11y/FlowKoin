@@ -251,4 +251,24 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             UUID userId,
             String idempotencyKey
     );
+
+    // ==========================================
+    // PENDING TRANSACTIONS OF AN ACCOUNT
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    @Query("""
+            SELECT COUNT(t) > 0
+            FROM Transaction t
+            WHERE t.user.id = :userId
+                AND t.status = com.flowkoin.model.transaction.TransactionStatus.PENDING
+                AND (
+                    t.account.id = :accountId
+                    OR t.destinationAccount.id = :accountId
+                )
+            """)
+    boolean existsPendingByAccount(
+            @Param("userId") UUID userId,
+            @Param("accountId") UUID accountId
+    );
 }

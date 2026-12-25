@@ -28,7 +28,7 @@ public class Account {
     private Long version;
 
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
-    @JoinColumn(name = "user_id",nullable = false)
+    @JoinColumn(name = "user_id",nullable = false, updatable = false)
     private User user;
 
     @NotBlank
@@ -37,7 +37,7 @@ public class Account {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 20, updatable = false)
     private AccountType type;
 
     @Size(max = 100)
@@ -48,7 +48,7 @@ public class Account {
     private String currency;
 
     @Digits(integer = 15, fraction = 4)
-    @Column(name = "opening_balance", nullable = false, precision = 19,scale = 4)
+    @Column(name = "opening_balance", nullable = false, precision = 19,scale = 4, updatable = false)
     private BigDecimal openingBalance = BigDecimal.ZERO;
 
     @Column(name = "is_active", nullable = false)
@@ -80,6 +80,12 @@ public class Account {
         this.currency = DomainValidation.currency(currency);
 
         this.openingBalance = DomainValidation.money(openingBalance);
+
+        if (this.openingBalance.signum() < 0 && !type.isOverdraftAllowed()) {
+            throw new IllegalArgumentException(
+                    "Opening balance cannot be negative for this account type"
+            );
+        }
     }
 
     public void rename(String name) {
@@ -89,5 +95,26 @@ public class Account {
                 "Account name",
                 100
         );
+    }
+
+    // Replaces both values; a null institution clears it.
+    public void updateDetails(String name, String institution) {
+
+        String newName = DomainValidation.requiredText(
+                name, "Account name", 100
+        );
+
+        this.institution = institution == null
+                ? null
+                : DomainValidation.requiredText(institution, "Institution", 100);
+        this.name = newName;
+    }
+
+    public void deactivate() {
+        this.active = false;
+    }
+
+    public void reactivate() {
+        this.active = true;
     }
 }
