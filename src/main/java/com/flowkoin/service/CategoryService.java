@@ -44,14 +44,7 @@ public class CategoryService {
     @Transactional
     public UUID createCategory(UUID userId, String name, CategoryType type) {
 
-        Objects.requireNonNull(userId, "User is required");
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NoSuchElementException("User not found"));
-
-        if (!user.isActive()) {
-            throw new IllegalStateException("User is inactive");
-        }
+        User user = ServiceRequests.activeUser(userRepository, userId);
 
         Category category = new Category(user, name, type);
         saveUniqueName(() -> categoryRepository.saveAndFlush(category));

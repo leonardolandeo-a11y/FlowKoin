@@ -818,4 +818,26 @@ class DatabaseIntegrityTest {
                 () -> updateTransaction(second, identified)
         );
     }
+
+    @Test
+    void shouldRejectInconsistentBillCancellation() throws SQLException {
+
+        for (String invalid : List.of(
+                "cancelled_at = NOW()",
+                "cancellation_reason = 'x'",
+                "cancelled_at = NOW(), cancellation_reason = ' '"
+        )) {
+            assertRejected(
+                    "23514",
+                    "chk_bill_cancellation",
+                    () -> execute("UPDATE bills SET " + invalid + " WHERE id = ?", billA)
+            );
+        }
+
+        execute("""
+                UPDATE bills
+                SET cancelled_at = NOW(), cancellation_reason = 'x'
+                WHERE id = ?
+                """, billA);
+    }
 }

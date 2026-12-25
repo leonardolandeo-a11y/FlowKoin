@@ -113,7 +113,7 @@ public class BillPaymentService {
             throw new IllegalArgumentException("Account and bill currencies must match");
         }
 
-        spendingPolicy.requireWithinOutstanding(bill, paymentAmount);
+        spendingPolicy.requirePayable(bill, paymentAmount);
         spendingPolicy.requireFunds(account, paymentAmount, paymentDate);
 
         Transaction transaction = idempotencyGuard.save(

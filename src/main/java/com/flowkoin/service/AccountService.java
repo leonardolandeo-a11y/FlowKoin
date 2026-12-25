@@ -26,8 +26,6 @@ import java.util.UUID;
 @Service
 public class AccountService {
 
-    static final int MAX_PAGE_SIZE = 100;
-
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final UserRepository userRepository;
@@ -63,14 +61,7 @@ public class AccountService {
             BigDecimal openingBalance
     ) {
 
-        Objects.requireNonNull(userId, "User is required");
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NoSuchElementException("User not found"));
-
-        if (!user.isActive()) {
-            throw new IllegalStateException("User is inactive");
-        }
+        User user = ServiceRequests.activeUser(userRepository, userId);
 
         return accountRepository.saveAndFlush(
                 new Account(user, name, type, institution, currency, openingBalance)
@@ -255,21 +246,13 @@ public class AccountService {
             throw new IllegalArgumentException("Start date must be before end date");
         }
 
-        if (page < 0) {
-            throw new IllegalArgumentException("Page cannot be negative");
-        }
-
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException(
-                    "Page size must be between 1 and " + MAX_PAGE_SIZE
-            );
-        }
+        PageRequest request = ServiceRequests.page(page, size);
 
         // The query alone would return an empty page for a foreign account.
         getAccount(userId, accountId);
 
         return transactionRepository.findAccountHistory(
-                userId, accountId, startDate, endDate, PageRequest.of(page, size)
+                userId, accountId, startDate, endDate, request
         );
     }
 }
