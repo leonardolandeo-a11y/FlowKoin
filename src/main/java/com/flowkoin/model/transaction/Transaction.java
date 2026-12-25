@@ -210,22 +210,29 @@ public class Transaction {
                 );
             }
 
-            if (category != null) {
-
-                if (!sameOwner(user, category.getUser())) {
-                    throw new IllegalArgumentException(
-                            "Category must belong to the same user"
-                    );
-                }
-
-                if (!category.getType().name().equals(type.name())) {
-                    throw new IllegalArgumentException(
-                            "Category and transaction types must match"
-                    );
-                }
-            }
+            requireCompatibleCategory(category);
         }
     }
+
+    private void requireCompatibleCategory(Category category) {
+
+        if (category == null) {
+            return;
+        }
+
+        if (!sameOwner(user, category.getUser())) {
+            throw new IllegalArgumentException(
+                    "Category must belong to the same user"
+            );
+        }
+
+        if (!category.getType().name().equals(type.name())) {
+            throw new IllegalArgumentException(
+                    "Category and transaction types must match"
+            );
+        }
+    }
+
     public static boolean sameOwner(User first, User second){
         return first != null &&
                 second != null &&
@@ -324,6 +331,27 @@ public class Transaction {
 
     public static String transitionReason(String reason){
         return DomainValidation.requiredText(reason, "Reason", 500);
+    }
+
+    // ==========================================
+    // CLASSIFICATION
+    // ==========================================
+
+    // A null category leaves the transaction unclassified.
+    public void changeCategory(Category category) {
+
+        if (type == TransactionType.TRANSFER) {
+            throw new IllegalArgumentException("Transfers cannot have a category");
+        }
+
+        if (status != TransactionStatus.PENDING && status != TransactionStatus.CONFIRMED) {
+            throw new IllegalStateException(
+                    "The category of a " + status + " transaction cannot change"
+            );
+        }
+
+        requireCompatibleCategory(category);
+        this.category = category;
     }
 
     // ==========================================

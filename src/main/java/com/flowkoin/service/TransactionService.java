@@ -8,7 +8,10 @@ import com.flowkoin.model.transaction.TransactionSource;
 import com.flowkoin.model.transaction.TransactionStatus;
 import com.flowkoin.model.transaction.TransactionType;
 import com.flowkoin.repository.CategoryRepository;
+import com.flowkoin.repository.TransactionRepository;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,17 +26,20 @@ import java.util.UUID;
 public class TransactionService {
 
     private final CategoryRepository categoryRepository;
+    private final TransactionRepository transactionRepository;
     private final FinancialLockManager lockManager;
     private final IdempotencyGuard idempotencyGuard;
     private final SpendingPolicy spendingPolicy;
 
     TransactionService(
             CategoryRepository categoryRepository,
+            TransactionRepository transactionRepository,
             FinancialLockManager lockManager,
             IdempotencyGuard idempotencyGuard,
             SpendingPolicy spendingPolicy
     ) {
         this.categoryRepository = categoryRepository;
+        this.transactionRepository = transactionRepository;
         this.lockManager = lockManager;
         this.idempotencyGuard = idempotencyGuard;
         this.spendingPolicy = spendingPolicy;
@@ -244,5 +250,45 @@ public class TransactionService {
         spendingPolicy.requireFunds(origin, transferAmount, transactionDate);
 
         return idempotencyGuard.save(transaction, request).getId();
+    }
+
+    // ==========================================
+    // CATEGORY CORRECTION
+    // ==========================================
+
+    // No account lock: a category is not part of any balance. The version
+    // detects a concurrent change of category or status.
+    //
+    // A null categoryId removes the category. Requesting the current category
+    // is a no-op for any expectedVersion.
+    @Transactional
+    public Long changeCategory(
+            UUID userId,
+            UUID transactionId,
+            UUID categoryId,
+            Long expectedVersion
+    ) {
+
+        Objects.requireNonNull(userId, "User is required");
+        Objects.requireNonNull(transactionId, "Transaction is required");
+        Objects.requireNonNull(expectedVersion, "Transaction version is required");
+
+        Transaction transaction = transactionRepository
+                .findByIdAndUser_Id(transactionId, userId)
+                .orElseThrow(() -> new NoSuchElementException("Transaction not found"));
+
+        Category current = transaction.getCategory();
+
+        if (Objects.equals(current == null ? null : current.getId(), categoryId)) {
+            return transaction.getVersion();
+        }
+
+        if (!Objects.equals(transaction.getVersion(), expectedVersion)) {
+            throw new ObjectOptimisticLockingFailureException(Transaction.class, transactionId);
+        }
+
+        transaction.changeCategory(findActiveCategory(categoryId, userId));
+
+        return transactionRepository.saveAndFlush(transaction).getVersion();
     }
 }
