@@ -1,7 +1,7 @@
 
 Project FlowKoin {
   database_type: 'PostgreSQL'
-  Note: 'FlowKoin - Personal Financial Management System - Flyway V3'
+  Note: 'FlowKoin - Personal Financial Management System - Flyway V7'
 }
 
 // ==========================================
@@ -104,16 +104,30 @@ Table transactions {
   occurred_at timestamptz(6)
   created_at timestamptz(6) [not null]
 
+  confirmed_at timestamptz(6)
+  cancelled_at timestamptz(6)
+  cancellation_reason varchar(500)
+  reversed_at timestamptz(6)
+  reversal_reason varchar(500)
+  legacy_audit boolean [not null, default: false, note: 'Row predates V5: missing audit data is unknown, not invented']
+
+  idempotency_key varchar(100)
+  request_fingerprint varchar(64) [note: 'SHA-256 of the canonical request']
+
   checks {
     `type IN ('INCOME', 'EXPENSE', 'TRANSFER')` [name: 'chk_transactions_type']
 
     `source IN ('MANUAL', 'EMAIL', 'NOTIFICATION', 'BANK_API', 'FILE_IMPORT')` [name: 'chk_transactions_source']
 
-    `status IN ('PENDING', 'CONFIRMED', 'REVERSED')` [name: 'chk_transactions_status']
+    `status IN ('PENDING', 'CONFIRMED', 'CANCELLED', 'REVERSED')` [name: 'chk_transactions_status']
 
     `amount > 0 AND amount <> 'NaN'::numeric` [name: 'chk_transaction_amount']
 
     `((type = 'TRANSFER' AND destination_account_id IS NOT NULL AND destination_account_id <> account_id AND category_id IS NULL) OR (type IN ('INCOME', 'EXPENSE') AND destination_account_id IS NULL))` [name: 'chk_transaction_structure']
+
+    `((status = 'PENDING' AND confirmed_at IS NULL AND cancelled_at IS NULL AND cancellation_reason IS NULL AND reversed_at IS NULL AND reversal_reason IS NULL) OR (status = 'CONFIRMED' AND (confirmed_at IS NOT NULL OR legacy_audit) AND cancelled_at IS NULL AND cancellation_reason IS NULL AND reversed_at IS NULL AND reversal_reason IS NULL) OR (status = 'CANCELLED' AND confirmed_at IS NULL AND cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL AND BTRIM(cancellation_reason) <> '' AND reversed_at IS NULL AND reversal_reason IS NULL) OR (status = 'REVERSED' AND (confirmed_at IS NOT NULL OR legacy_audit) AND cancelled_at IS NULL AND cancellation_reason IS NULL AND ((reversed_at IS NOT NULL AND reversal_reason IS NOT NULL AND BTRIM(reversal_reason) <> '') OR (legacy_audit AND reversed_at IS NULL AND reversal_reason IS NULL))))` [name: 'chk_transaction_lifecycle']
+
+    `((idempotency_key IS NULL AND request_fingerprint IS NULL) OR (idempotency_key IS NOT NULL AND BTRIM(idempotency_key) <> '' AND request_fingerprint IS NOT NULL AND request_fingerprint ~ '^[0-9a-f]{64}$'))` [name: 'chk_transaction_idempotency']
   }
 
   indexes {
@@ -124,6 +138,8 @@ Table transactions {
     (destination_account_id, transaction_date) [name: 'idx_transaction_destination_date']
 
     (id, user_id, currency) [unique, name: 'uk_transactions_id_user_currency']
+
+    (user_id, idempotency_key) [unique, name: 'uk_transactions_user_idempotency_key']
   }
 }
 
@@ -169,6 +185,8 @@ Table bill_payments {
 
   indexes {
     transaction_id [unique, name: 'uk_bill_payments_transaction']
+
+    bill_id [name: 'idx_bill_payments_bill']
   }
 }
 
