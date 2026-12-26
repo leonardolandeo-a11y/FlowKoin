@@ -1,7 +1,7 @@
 
 Project FlowKoin {
   database_type: 'PostgreSQL'
-  Note: 'FlowKoin - Personal Financial Management System - Flyway V9'
+  Note: 'FlowKoin - Personal Financial Management System - Flyway V10'
 }
 
 // ==========================================
@@ -239,3 +239,50 @@ Ref fk_bill_payments_bill_owner: bill_payments.(bill_id, user_id, currency) > bi
 
 Ref fk_bill_payments_transaction_owner: transactions.(id, user_id, currency) - bill_payments.(transaction_id, user_id, currency)
 
+// ==========================================
+// SESSIONS (managed by Spring Session JDBC)
+// ==========================================
+
+Table spring_session {
+  primary_id char(36) [pk, not null]
+  session_id char(36) [not null]
+  creation_time bigint [not null]
+  last_access_time bigint [not null]
+  max_inactive_interval int [not null]
+  expiry_time bigint [not null]
+  principal_name varchar(100) [note: 'User ID']
+
+  indexes {
+    session_id [unique, name: 'spring_session_ix1']
+    expiry_time [name: 'spring_session_ix2']
+    principal_name [name: 'spring_session_ix3']
+  }
+}
+
+Table spring_session_attributes {
+  session_primary_id char(36) [not null]
+  attribute_name varchar(200) [not null]
+  attribute_bytes bytea [not null]
+
+  indexes {
+    (session_primary_id, attribute_name) [pk]
+  }
+}
+
+Ref spring_session_attributes_fk: spring_session_attributes.session_primary_id > spring_session.primary_id [delete: cascade]
+
+// ==========================================
+// LOGIN ATTEMPTS
+// ==========================================
+
+Table login_attempts {
+  id bigint [pk, not null, increment]
+  email_hash varchar(64) [not null, note: 'SHA-256 of the normalized email']
+  ip_address varchar(64) [not null]
+  attempted_at timestamptz(6) [not null]
+
+  indexes {
+    (ip_address, attempted_at) [name: 'idx_login_attempts_ip']
+    attempted_at [name: 'idx_login_attempts_time']
+  }
+}

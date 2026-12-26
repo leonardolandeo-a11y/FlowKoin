@@ -65,9 +65,7 @@ public class User {
                 name, "Name", 100
         );
 
-        this.email = DomainValidation.requiredText(
-                email, "Email", 254
-        ).toLowerCase(Locale.ROOT);
+        this.email = normalizeEmail(email);
 
         this.passwordHash = DomainValidation.requiredText(
                 passwordHash, "Password hash", 255
@@ -75,5 +73,18 @@ public class User {
 
         this.defaultCurrency =
                 DomainValidation.currency(defaultCurrency);
+    }
+
+    public static String normalizeEmail(String email) {
+        return DomainValidation.requiredText(
+                email, "Email", 254
+        ).toLowerCase(Locale.ROOT);
+    }
+
+    // Expects an already hashed password.
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = DomainValidation.requiredText(
+                passwordHash, "Password hash", 255
+        );
     }
 }
