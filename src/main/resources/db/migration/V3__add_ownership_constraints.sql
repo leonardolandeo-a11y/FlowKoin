@@ -98,3 +98,4 @@ ALTER TABLE bill_payments
         currency
     )
     REFERENCES transactions (id, user_id, currency);
+-- edited
