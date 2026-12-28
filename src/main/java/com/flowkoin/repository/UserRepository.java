@@ -14,6 +14,8 @@ public interface UserRepository extends JpaRepository<User,UUID> {
     @Transactional(readOnly = true)
     Optional<User> findByEmail(String email);
 
+    boolean existsByIdAndActiveTrueAndCredentialVersion(UUID id, long credentialVersion);
+
     @Transactional(readOnly =true)
     boolean existsByEmail(String email);
 }

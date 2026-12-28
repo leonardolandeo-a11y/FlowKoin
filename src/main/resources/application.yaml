@@ -42,3 +42,19 @@ flowkoin:
     registration-enabled: true
     # BCrypt cost: each step doubles the time of a password check.
     password-strength: 12
+    # Counted from login, however active the session is.
+    session-max-lifetime: 12h
+    max-request-body: 16KB
+    # How often expired login and registration attempts are purged.
+    attempt-cleanup-interval: 1h
+    login:
+      max-per-email-and-ip: 5
+      max-per-ip: 50
+      window: 15m
+    registration:
+      max-per-ip: 5
+      window: 1h
+    hashing:
+      # About 400 ms of one core each: keep below the number of cores.
+      max-concurrent: 4
+      max-wait: 2s

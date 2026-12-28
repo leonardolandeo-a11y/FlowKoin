@@ -7,7 +7,6 @@ import com.flowkoin.exception.RegistrationDisabledException;
 import com.flowkoin.model.user.User;
 import com.flowkoin.repository.UserRepository;
 import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,6 +30,7 @@ public class AuthenticationService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter attemptLimiter;
+    private final RegistrationAttemptLimiter registrationLimiter;
     private final boolean registrationEnabled;
     private final String unknownUserHash;
 
@@ -38,12 +38,14 @@ public class AuthenticationService {
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             LoginAttemptLimiter attemptLimiter,
-            @Value("${flowkoin.security.registration-enabled}") boolean registrationEnabled
+            RegistrationAttemptLimiter registrationLimiter,
+            SecurityProperties properties
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.attemptLimiter = attemptLimiter;
-        this.registrationEnabled = registrationEnabled;
+        this.registrationLimiter = registrationLimiter;
+        this.registrationEnabled = properties.registrationEnabled();
         this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -51,13 +53,20 @@ public class AuthenticationService {
     // REGISTRATION
     // ==========================================
 
-    public UUID register(String name, String email, String password, String defaultCurrency) {
+    public UUID register(
+            String name,
+            String email,
+            String password,
+            String defaultCurrency,
+            String ipAddress
+    ) {
 
         if (!registrationEnabled) {
             throw new RegistrationDisabledException();
         }
 
         requireAcceptablePassword(password);
+        registrationLimiter.start(ipAddress);
 
         try {
             return userRepository.saveAndFlush(
@@ -99,12 +108,33 @@ public class AuthenticationService {
 
         attemptLimiter.succeed(normalizedEmail, ipAddress);
 
-        return new AuthenticatedUser(user.get().getId());
+        // The version comes from the same row as the verified hash, so a login
+        // that overlaps a password change yields an already outdated session.
+        return principalOf(user.get());
     }
 
     // ==========================================
     // CURRENT USER
     // ==========================================
+
+    // Call as late as possible, before opening the session: a password change or
+    // deactivation committed while the password was being checked fails the login.
+    public User confirmLogin(AuthenticatedUser principal) {
+
+        User user = getUser(principal.userId());
+
+        if (!user.isActive() || user.getCredentialVersion() != principal.credentialVersion()) {
+            throw new InvalidCredentialsException();
+        }
+
+        return user;
+    }
+
+    public boolean isCurrent(AuthenticatedUser user) {
+        return userRepository.existsByIdAndActiveTrueAndCredentialVersion(
+                user.userId(), user.credentialVersion()
+        );
+    }
 
     public User getUser(UUID userId) {
         return userRepository.findById(Objects.requireNonNull(userId, "User is required"))
@@ -113,7 +143,7 @@ public class AuthenticationService {
 
     // Counts as a login attempt, so an open session cannot be used to guess
     // the password. The user version rejects a second simultaneous change.
-    public void changePassword(
+    public AuthenticatedUser changePassword(
             UUID userId,
             String currentPassword,
             String newPassword,
@@ -138,6 +168,12 @@ public class AuthenticationService {
 
         user.changePasswordHash(passwordEncoder.encode(newPassword));
         userRepository.saveAndFlush(user);
+
+        return principalOf(user);
+    }
+
+    private static AuthenticatedUser principalOf(User user) {
+        return new AuthenticatedUser(user.getId(), user.getCredentialVersion());
     }
 
     // ==========================================

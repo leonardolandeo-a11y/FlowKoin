@@ -12,9 +12,10 @@ class RegistrationDisabledTest {
     void shouldRejectRegistrationBeforeTouchingTheDatabase() {
 
         AuthenticationService service = new AuthenticationService(
-                null, new BCryptPasswordEncoder(4), null, false);
+                null, new BCryptPasswordEncoder(4), null, null,
+                new SecurityProperties(false, 4, null, null, null, null, null, null));
 
         assertThrows(RegistrationDisabledException.class,
-                () -> service.register("Test", "a@example.com", "correct horse battery", "PEN"));
+                () -> service.register("Test", "a@example.com", "correct horse battery", "PEN", "192.0.2.1"));
     }
 }

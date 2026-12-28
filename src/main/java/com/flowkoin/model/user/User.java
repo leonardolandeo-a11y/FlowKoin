@@ -43,6 +43,10 @@ public class User {
     private String passwordHash;
 
 
+    // Sessions remember this value; raising it closes them.
+    @Column(nullable = false, name = "credential_version")
+    private long credentialVersion = 1;
+
     @Column(name = "default_currency",nullable = false,length = 3)
     private String defaultCurrency;
 
@@ -86,5 +90,6 @@ public class User {
         this.passwordHash = DomainValidation.requiredText(
                 passwordHash, "Password hash", 255
         );
+        this.credentialVersion++;
     }
 }
