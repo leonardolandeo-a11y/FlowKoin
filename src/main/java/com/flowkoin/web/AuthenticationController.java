@@ -1,5 +1,6 @@
 package com.flowkoin.web;
 
+import com.flowkoin.model.user.User;
 import com.flowkoin.service.AuthenticatedUser;
 import com.flowkoin.service.AuthenticationService;
 import com.flowkoin.web.AuthenticationRequests.Login;
@@ -55,9 +56,10 @@ class AuthenticationController {
         AuthenticatedUser user = authenticationService.login(
                 body.email(), body.password(), request.getRemoteAddr()
         );
+        User account = authenticationService.confirmLogin(user);
         sessionManager.start(user, request, response);
 
-        return UserResponse.from(authenticationService.getUser(user.userId()));
+        return UserResponse.from(account);
     }
 
     @GetMapping("/me")
@@ -73,9 +75,9 @@ class AuthenticationController {
             HttpServletRequest request,
             HttpServletResponse response
     ) {
-        authenticationService.changePassword(
+        AuthenticatedUser updated = authenticationService.changePassword(
                 user.userId(), body.currentPassword(), body.newPassword(), request.getRemoteAddr()
         );
-        sessionManager.restart(user, request, response);
+        sessionManager.restart(updated, request, response);
     }
 }

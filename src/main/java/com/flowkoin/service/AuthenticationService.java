@@ -99,12 +99,33 @@ public class AuthenticationService {
 
         attemptLimiter.succeed(normalizedEmail, ipAddress);
 
-        return new AuthenticatedUser(user.get().getId());
+        // The version comes from the same row as the verified hash, so a login
+        // that overlaps a password change yields an already outdated session.
+        return principalOf(user.get());
     }
 
     // ==========================================
     // CURRENT USER
     // ==========================================
+
+    // Call as late as possible, before opening the session: a password change or
+    // deactivation committed while the password was being checked fails the login.
+    public User confirmLogin(AuthenticatedUser principal) {
+
+        User user = getUser(principal.userId());
+
+        if (!user.isActive() || user.getCredentialVersion() != principal.credentialVersion()) {
+            throw new InvalidCredentialsException();
+        }
+
+        return user;
+    }
+
+    public boolean isCurrent(AuthenticatedUser user) {
+        return userRepository.existsByIdAndActiveTrueAndCredentialVersion(
+                user.userId(), user.credentialVersion()
+        );
+    }
 
     public User getUser(UUID userId) {
         return userRepository.findById(Objects.requireNonNull(userId, "User is required"))
@@ -113,7 +134,7 @@ public class AuthenticationService {
 
     // Counts as a login attempt, so an open session cannot be used to guess
     // the password. The user version rejects a second simultaneous change.
-    public void changePassword(
+    public AuthenticatedUser changePassword(
             UUID userId,
             String currentPassword,
             String newPassword,
@@ -138,6 +159,12 @@ public class AuthenticationService {
 
         user.changePasswordHash(passwordEncoder.encode(newPassword));
         userRepository.saveAndFlush(user);
+
+        return principalOf(user);
+    }
+
+    private static AuthenticatedUser principalOf(User user) {
+        return new AuthenticatedUser(user.getId(), user.getCredentialVersion());
     }
 
     // ==========================================
