@@ -1,7 +1,7 @@
 
 Project FlowKoin {
   database_type: 'PostgreSQL'
-  Note: 'FlowKoin - Personal Financial Management System - Flyway V10'
+  Note: 'FlowKoin - Personal Financial Management System - Flyway V13'
 }
 
 // ==========================================
@@ -14,6 +14,7 @@ Table users {
   name varchar(100) [not null]
   email varchar(254) [not null]
   password_hash varchar(255) [not null]
+  credential_version bigint [not null, default: 1, note: 'Sessions with another value are rejected. Trigger raises it on deactivation']
 
   default_currency varchar(3) [not null]
   active boolean [not null]
@@ -284,5 +285,20 @@ Table login_attempts {
   indexes {
     (ip_address, attempted_at) [name: 'idx_login_attempts_ip']
     attempted_at [name: 'idx_login_attempts_time']
+  }
+}
+
+// ==========================================
+// REGISTRATION ATTEMPTS
+// ==========================================
+
+Table registration_attempts {
+  id bigint [pk, not null, increment]
+  ip_address varchar(64) [not null]
+  attempted_at timestamptz(6) [not null]
+
+  indexes {
+    (ip_address, attempted_at) [name: 'idx_registration_attempts_ip']
+    attempted_at [name: 'idx_registration_attempts_time']
   }
 }
