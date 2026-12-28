@@ -99,7 +99,10 @@ public class SecurityConfiguration {
 
         // A stored value without a prefix is a failed login, not a server error.
         encoder.setDefaultPasswordEncoderForMatches(bcrypt);
-        return encoder;
+        return new BoundedPasswordEncoder(
+                encoder,
+                properties.hashing().maxConcurrent(),
+                properties.hashing().maxWait());
     }
 
     // Concurrent requests of one session may write the same attribute.

@@ -1,5 +1,6 @@
 package com.flowkoin.web;
 
+import com.flowkoin.exception.HashingCapacityExceededException;
 import com.flowkoin.exception.DuplicateEmailException;
 import com.flowkoin.exception.InvalidCredentialsException;
 import com.flowkoin.exception.InvalidPasswordException;
@@ -51,6 +52,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ProblemDetail> handle(TooManyRegistrationsException exception) {
         return retryLater(
                 HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), exception.retryAfter());
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> handle(HashingCapacityExceededException exception) {
+        return retryLater(
+                HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage(), exception.retryAfter());
     }
 
     @ExceptionHandler
