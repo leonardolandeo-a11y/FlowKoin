@@ -1,169 +1,20 @@
 package com.flowkoin.web;
 
-import com.flowkoin.TestcontainersConfiguration;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Runs through the real security and session filters. The embedded server is
- * needed even with MockMvc: without it Spring Boot ignores the cookie settings.
- */
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "flowkoin.security.password-strength=4"
-)
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
-class AuthenticationTest {
-
-    private static final String PASSWORD = "correct horse battery";
-    private static final String NEW_PASSWORD = "another long password";
-    private static final String SESSION = "FLOWKOIN_SESSION";
-    private static final String CSRF = "XSRF-TOKEN";
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    @LocalServerPort
-    private int port;
-
-    private String email;
-
-    /** Keeps cookies between requests and sends the CSRF header, like a browser app. */
-    private class Client {
-
-        private final String ipAddress;
-        private Cookie session;
-        private Cookie csrf;
-
-        Client(String ipAddress) {
-            this.ipAddress = ipAddress;
-        }
-
-        MockHttpServletResponse get(String path) throws Exception {
-            return send(MockMvcRequestBuilders.get(path));
-        }
-
-        MockHttpServletResponse post(String path, String body) throws Exception {
-
-            if (csrf == null) {
-                get("/api/auth/me");
-            }
-
-            return send(MockMvcRequestBuilders.post(path)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(body)
-                    .header("X-XSRF-TOKEN", csrf.getValue()));
-        }
-
-        private MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
-
-            request.with(raw -> {
-                raw.setRemoteAddr(ipAddress);
-                return raw;
-            });
-            if (session != null) {
-                request.cookie(session);
-            }
-            if (csrf != null) {
-                request.cookie(csrf);
-            }
-
-            MockHttpServletResponse response = mockMvc.perform(request).andReturn().getResponse();
-            assertFalse(response.getContentAsString().contains("bcrypt"), "password hash exposed");
-
-            for (Cookie cookie : response.getCookies()) {
-                Cookie kept = cookie.getMaxAge() == 0 ? null : cookie;
-                if (cookie.getName().equals(SESSION)) {
-                    session = kept;
-                } else if (cookie.getName().equals(CSRF)) {
-                    csrf = kept;
-                }
-            }
-
-            return response;
-        }
-
-        int register(String email, String password) throws Exception {
-            return post("/api/auth/register", """
-                    {"name": "Test", "email": "%s", "password": "%s", "defaultCurrency": "PEN"}
-                    """.formatted(email, password)).getStatus();
-        }
-
-        int login(String email, String password) throws Exception {
-            return post("/api/auth/login", """
-                    {"email": "%s", "password": "%s"}
-                    """.formatted(email, password)).getStatus();
-        }
-
-        int changePassword(String current, String replacement) throws Exception {
-            return post("/api/auth/password", """
-                    {"currentPassword": "%s", "newPassword": "%s"}
-                    """.formatted(current, replacement)).getStatus();
-        }
-
-        int me() throws Exception {
-            return get("/api/auth/me").getStatus();
-        }
-    }
-
-    private Client client() {
-        return new Client("192.0.2.1");
-    }
-
-    private Client loggedIn() throws Exception {
-        Client client = client();
-        assertEquals(200, client.login(email, PASSWORD));
-        return client;
-    }
-
-    private int count(String table) {
-        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
-    }
-
-    @BeforeEach
-    void registerUser() throws Exception {
-        email = UUID.randomUUID() + "@example.com";
-        assertEquals(201, client().register(email, PASSWORD));
-    }
-
-    @AfterEach
-    void cleanUp() {
-        for (String table : List.of("spring_session", "login_attempts", "users")) {
-            jdbcTemplate.update("DELETE FROM " + table);
-        }
-    }
+class AuthenticationTest extends AuthenticationHttpTest {
 
     // ==========================================
     // REGISTRATION
@@ -451,32 +302,5 @@ class AuthenticationTest {
 
         assertEquals(5, statuses.stream().filter(status -> status == 401).count());
         assertEquals(3, statuses.stream().filter(status -> status == 429).count());
-    }
-
-    private interface Request {
-        int send() throws Exception;
-    }
-
-    private static List<Integer> inParallel(int requests, Request request) throws Exception {
-
-        CountDownLatch start = new CountDownLatch(1);
-
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-
-            List<Future<Integer>> futures = new ArrayList<>();
-            for (int i = 0; i < requests; i++) {
-                futures.add(executor.submit(() -> {
-                    start.await();
-                    return request.send();
-                }));
-            }
-            start.countDown();
-
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> future : futures) {
-                statuses.add(future.get(20, TimeUnit.SECONDS));
-            }
-            return statuses;
-        }
     }
 }
