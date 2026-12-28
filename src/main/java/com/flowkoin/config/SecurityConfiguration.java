@@ -1,7 +1,9 @@
 package com.flowkoin.config;
 
+import com.flowkoin.service.SecurityProperties;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -22,6 +24,7 @@ import org.springframework.session.jdbc.PostgreSqlJdbcIndexedSessionRepositoryCu
 import java.util.Map;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(SecurityProperties.class)
 public class SecurityConfiguration {
 
     @Bean
@@ -77,10 +80,8 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    PasswordEncoder passwordEncoder(
-            @Value("${flowkoin.security.password-strength}") int strength
-    ) {
-        PasswordEncoder bcrypt = new BCryptPasswordEncoder(strength);
+    PasswordEncoder passwordEncoder(SecurityProperties properties) {
+        PasswordEncoder bcrypt = new BCryptPasswordEncoder(properties.passwordStrength());
         DelegatingPasswordEncoder encoder =
                 new DelegatingPasswordEncoder("bcrypt", Map.of("bcrypt", bcrypt));
 
