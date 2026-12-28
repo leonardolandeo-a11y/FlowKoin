@@ -3,6 +3,7 @@ package com.flowkoin.service;
 import com.flowkoin.exception.TooManyLoginAttemptsException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,21 +12,18 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 
 @Component
 class LoginAttemptLimiter {
 
-    static final Duration WINDOW = Duration.ofMinutes(15);
-    static final int MAX_PER_EMAIL_AND_IP = 5;
-    static final int MAX_PER_IP = 50;
-
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
+    private final SecurityProperties.Login limits;
 
-    LoginAttemptLimiter(JdbcTemplate jdbcTemplate, Clock clock) {
+    LoginAttemptLimiter(JdbcTemplate jdbcTemplate, Clock clock, SecurityProperties properties) {
+        this.limits = properties.login();
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
     }
@@ -36,7 +34,7 @@ class LoginAttemptLimiter {
     public void start(String email, String ipAddress) {
 
         OffsetDateTime now = OffsetDateTime.now(clock);
-        OffsetDateTime cutoff = now.minus(WINDOW);
+        OffsetDateTime cutoff = now.minus(limits.window());
         String emailHash = sha256(email);
 
         // Released on commit, before the slow password check.
@@ -55,11 +53,11 @@ class LoginAttemptLimiter {
                     AND attempted_at > ?
                 """,
                 Boolean.class,
-                MAX_PER_IP, emailHash, MAX_PER_EMAIL_AND_IP, ipAddress, cutoff
+                limits.maxPerIp(), emailHash, limits.maxPerEmailAndIp(), ipAddress, cutoff
         ));
 
         if (!allowed) {
-            throw new TooManyLoginAttemptsException();
+            throw new TooManyLoginAttemptsException(limits.window());
         }
 
         jdbcTemplate.update(
@@ -76,6 +74,13 @@ class LoginAttemptLimiter {
                 "DELETE FROM login_attempts WHERE email_hash = ? AND ip_address = ?",
                 sha256(email), ipAddress
         );
+    }
+
+    // Without this, rows would stay for as long as nobody logs in.
+    @Scheduled(fixedDelayString = "${flowkoin.security.attempt-cleanup-interval}")
+    public void purgeExpired() {
+        jdbcTemplate.update("DELETE FROM login_attempts WHERE attempted_at <= ?",
+                OffsetDateTime.now(clock).minus(limits.window()));
     }
 
     // A small batch per login keeps the table bounded without a scheduled job.

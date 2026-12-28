@@ -7,7 +7,6 @@ import com.flowkoin.exception.RegistrationDisabledException;
 import com.flowkoin.model.user.User;
 import com.flowkoin.repository.UserRepository;
 import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,6 +30,7 @@ public class AuthenticationService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter attemptLimiter;
+    private final RegistrationAttemptLimiter registrationLimiter;
     private final boolean registrationEnabled;
     private final String unknownUserHash;
 
@@ -38,12 +38,14 @@ public class AuthenticationService {
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             LoginAttemptLimiter attemptLimiter,
-            @Value("${flowkoin.security.registration-enabled}") boolean registrationEnabled
+            RegistrationAttemptLimiter registrationLimiter,
+            SecurityProperties properties
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.attemptLimiter = attemptLimiter;
-        this.registrationEnabled = registrationEnabled;
+        this.registrationLimiter = registrationLimiter;
+        this.registrationEnabled = properties.registrationEnabled();
         this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -51,13 +53,20 @@ public class AuthenticationService {
     // REGISTRATION
     // ==========================================
 
-    public UUID register(String name, String email, String password, String defaultCurrency) {
+    public UUID register(
+            String name,
+            String email,
+            String password,
+            String defaultCurrency,
+            String ipAddress
+    ) {
 
         if (!registrationEnabled) {
             throw new RegistrationDisabledException();
         }
 
         requireAcceptablePassword(password);
+        registrationLimiter.start(ipAddress);
 
         try {
             return userRepository.saveAndFlush(

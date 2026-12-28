@@ -41,9 +41,13 @@ class AuthenticationController {
     // Does not log in: the client calls login next.
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    RegisteredUser register(@Valid @RequestBody Registration body) {
+    RegisteredUser register(
+            @Valid @RequestBody Registration body,
+            HttpServletRequest request
+    ) {
         return new RegisteredUser(authenticationService.register(
-                body.name(), body.email(), body.password(), body.defaultCurrency()
+                body.name(), body.email(), body.password(), body.defaultCurrency(),
+                request.getRemoteAddr()
         ));
     }
 
