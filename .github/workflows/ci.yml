@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running build. Builds of main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # The branch ruleset requires this name.
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its parents: the first parent is the target branch.
+          fetch-depth: 2
+          persist-credentials: false
+
+      # Tests start from an empty database, so they accept an edited migration
+      # that Flyway would reject on every existing database.
+      - name: Check that existing migrations are unchanged
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --no-renames --diff-filter=a --name-status HEAD^1 HEAD -- src/main/resources/db/migration)
+          if [ -n "$changed" ]; then
+            echo "::error::Existing migrations must not change. Add a new version instead."
+            echo "$changed"
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # Testcontainers starts PostgreSQL.
+      - name: Build and test
+        run: ./mvnw -B -ntp --strict-checksums verify
+
+      - name: Summarize coverage
+        run: |
+          awk -F, '
+            NR > 1 { bm += $6; bc += $7; lm += $8; lc += $9 }
+            END {
+              print "| Coverage | |"
+              print "|---|---|"
+              printf "| Lines | %.1f%% |\n", 100 * lc / (lc + lm)
+              printf "| Branches | %.1f%% |\n", 100 * bc / (bc + bm)
+            }' target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: target/site/jacoco
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: target/surefire-reports
+          if-no-files-found: ignore
+          retention-days: 7
