@@ -1,5 +1,6 @@
 package com.flowkoin.model.account;
 
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.model.common.DomainValidation;
 import com.flowkoin.model.user.User;
 import jakarta.persistence.*;
@@ -11,6 +12,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Currency;
 import java.util.Objects;
 import java.util.UUID;
@@ -54,8 +56,9 @@ public class Account {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    // PostgreSQL keeps microseconds; without this the stored value would differ.
     @Column(name = "created_at",nullable = false,updatable = false)
-    private Instant createdAt = Instant.now();
+    private Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
     protected Account(){}
     public Account(
@@ -82,7 +85,7 @@ public class Account {
         this.openingBalance = DomainValidation.money(openingBalance);
 
         if (this.openingBalance.signum() < 0 && !type.isOverdraftAllowed()) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Opening balance cannot be negative for this account type"
             );
         }

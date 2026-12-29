@@ -1,6 +1,8 @@
 package com.flowkoin.model.common;
 
 
+import com.flowkoin.exception.InvalidRequestException;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
@@ -18,11 +20,16 @@ public final class DomainValidation {
         String normalized = Objects.requireNonNull(value, field + " is required").strip();
 
         if (normalized.isEmpty()) {
-            throw new IllegalArgumentException(field + " cannot be empty");
+            throw new InvalidRequestException(field + " cannot be empty");
+        }
+
+        // PostgreSQL text cannot hold it.
+        if (normalized.indexOf('\0') >= 0) {
+            throw new InvalidRequestException(field + " contains an invalid character");
         }
 
         if (normalized.length() > maxLength) {
-            throw new IllegalArgumentException(field + " exceeds maximum length");
+            throw new InvalidRequestException(field + " exceeds maximum length");
         }
 
         return normalized;
@@ -33,7 +40,7 @@ public final class DomainValidation {
         BigDecimal normalized = Objects.requireNonNull(value).setScale(4, RoundingMode.UNNECESSARY);
 
         if (normalized.precision() > 19) {
-            throw new IllegalArgumentException("Invalid monetary precision");
+            throw new InvalidRequestException("Invalid monetary precision");
         }
 
         return normalized;
@@ -42,12 +49,18 @@ public final class DomainValidation {
     public static BigDecimal positiveMoney(BigDecimal value) {
         BigDecimal normalized = money(value);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Amount must be greater than zero");
+            throw new InvalidRequestException("Amount must be greater than zero");
         }
         return normalized;
     }
 
     public static String currency(String value) {
-        return Currency.getInstance(Objects.requireNonNull(value)).getCurrencyCode();
+        Objects.requireNonNull(value);
+
+        try {
+            return Currency.getInstance(value).getCurrencyCode();
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidRequestException("Unknown currency");
+        }
     }
 }

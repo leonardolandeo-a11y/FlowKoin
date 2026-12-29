@@ -1,5 +1,6 @@
 package com.flowkoin.model.common;
 
+import com.flowkoin.exception.InvalidRequestException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -37,5 +38,13 @@ class DomainValidationTest {
         assertEquals("abc", DomainValidation.requiredText("  abc ", "Field", 3));
         assertThrows(IllegalArgumentException.class, () -> DomainValidation.requiredText("  ", "Field", 3));
         assertThrows(IllegalArgumentException.class, () -> DomainValidation.requiredText("abcd", "Field", 3));
+    }
+
+    @Test
+    void shouldExplainRejectedText() {
+        assertEquals("Name contains an invalid character", assertThrows(InvalidRequestException.class,
+                () -> DomainValidation.requiredText("a\0b", "Name", 10)).getMessage());
+        assertEquals("Unknown currency", assertThrows(InvalidRequestException.class,
+                () -> DomainValidation.currency("ZZZ")).getMessage());
     }
 }

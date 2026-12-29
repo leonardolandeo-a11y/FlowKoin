@@ -161,12 +161,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                   )
             ),
             0
-        )
+        ) AS amount,
+            a.currency AS currency
         FROM accounts a
         WHERE a.id = :accountId
           AND a.user_id = :userId
         """, nativeQuery = true)
-    Optional<BigDecimal> findConfirmedAccountBalance(
+    Optional<ConfirmedBalance> findConfirmedAccountBalance(
             @Param("userId") UUID userId,
             @Param("accountId") UUID accountId,
             @Param("asOfDate") LocalDate asOfDate

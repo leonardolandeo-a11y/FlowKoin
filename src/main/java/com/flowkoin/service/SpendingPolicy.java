@@ -2,6 +2,7 @@ package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
 import com.flowkoin.exception.InsufficientFundsException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.repository.BillPaymentRepository;
@@ -10,7 +11,6 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 
 /**
  * Validates new spending only. Corrections may still leave a negative balance,
@@ -43,7 +43,7 @@ class SpendingPolicy {
                         account.getId(),
                         transactionDate
                 )
-                .orElseThrow(() -> new NoSuchElementException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
 
         if (amount.compareTo(available) > 0) {
             throw new InsufficientFundsException(amount, available);
@@ -57,7 +57,7 @@ class SpendingPolicy {
 
         BigDecimal paidAmount = billPaymentRepository
                 .findTotalConfirmedPaidAmount(bill.getUser().getId(), bill.getId())
-                .orElseThrow(() -> new NoSuchElementException("Bill not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
 
         BigDecimal remainingAmount = bill.getTotalAmount().subtract(paidAmount);
 

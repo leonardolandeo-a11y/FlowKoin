@@ -1,6 +1,8 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.exception.PendingTransactionsException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.account.AccountType;
 import com.flowkoin.model.transaction.Transaction;
@@ -19,10 +21,13 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Changes return the account as the operation left it. Reading it again would
+ * answer with whatever another request has done since.
+ */
 @Service
 public class AccountService {
 
@@ -52,7 +57,7 @@ public class AccountService {
 
     // institution is optional.
     @Transactional
-    public UUID createAccount(
+    public Account createAccount(
             UUID userId,
             String name,
             AccountType type,
@@ -65,7 +70,7 @@ public class AccountService {
 
         return accountRepository.saveAndFlush(
                 new Account(user, name, type, institution, currency, openingBalance)
-        ).getId();
+        );
     }
 
     // ==========================================
@@ -78,7 +83,7 @@ public class AccountService {
         Objects.requireNonNull(accountId, "Account is required");
 
         return accountRepository.findByIdAndUser_Id(accountId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
     }
 
     public List<Account> listAccounts(UUID userId) {
@@ -96,7 +101,7 @@ public class AccountService {
     // ==========================================
 
     @Transactional
-    public Long renameAccount(
+    public Account renameAccount(
             UUID userId,
             UUID accountId,
             String name,
@@ -104,21 +109,22 @@ public class AccountService {
     ) {
 
         Objects.requireNonNull(expectedVersion, "Account version is required");
+        lockManager.limitLockWait();
 
         Account account = getAccount(userId, accountId);
         requireVersion(account, expectedVersion);
         account.rename(name);
 
         // Writes now, so that a concurrent update fails here and the
-        // returned version is the stored one.
+        // returned account is the stored one.
         accountRepository.flush();
 
-        return account.getVersion();
+        return account;
     }
 
     // Replaces name and institution; a null institution clears it.
     @Transactional
-    public Long updateDetails(
+    public Account updateDetails(
             UUID userId,
             UUID accountId,
             String name,
@@ -127,13 +133,14 @@ public class AccountService {
     ) {
 
         Objects.requireNonNull(expectedVersion, "Account version is required");
+        lockManager.limitLockWait();
 
         Account account = getAccount(userId, accountId);
         requireVersion(account, expectedVersion);
         account.updateDetails(name, institution);
         accountRepository.flush();
 
-        return account.getVersion();
+        return account;
     }
 
     private void requireVersion(Account account, Long expectedVersion) {
@@ -153,12 +160,12 @@ public class AccountService {
     // Requesting the current state is a no-op for any expectedVersion, so a
     // client can retry after losing the response.
     @FinancialOperation
-    public Long deactivateAccount(UUID userId, UUID accountId, Long expectedVersion) {
+    public Account deactivateAccount(UUID userId, UUID accountId, Long expectedVersion) {
 
         Account account = lockAccount(userId, accountId, expectedVersion);
 
         if (!account.isActive()) {
-            return account.getVersion();
+            return account;
         }
 
         requireVersion(account, expectedVersion);
@@ -169,22 +176,22 @@ public class AccountService {
 
         account.deactivate();
 
-        return accountRepository.saveAndFlush(account).getVersion();
+        return accountRepository.saveAndFlush(account);
     }
 
     @FinancialOperation
-    public Long reactivateAccount(UUID userId, UUID accountId, Long expectedVersion) {
+    public Account reactivateAccount(UUID userId, UUID accountId, Long expectedVersion) {
 
         Account account = lockAccount(userId, accountId, expectedVersion);
 
         if (account.isActive()) {
-            return account.getVersion();
+            return account;
         }
 
         requireVersion(account, expectedVersion);
         account.reactivate();
 
-        return accountRepository.saveAndFlush(account).getVersion();
+        return accountRepository.saveAndFlush(account);
     }
 
     private Account lockAccount(UUID userId, UUID accountId, Long expectedVersion) {
@@ -202,24 +209,26 @@ public class AccountService {
     // BALANCES
     // ==========================================
 
-    public BigDecimal getCurrentBalance(UUID userId, UUID accountId) {
+    public AccountBalance getCurrentBalance(UUID userId, UUID accountId) {
         return getBalanceAt(userId, accountId, LocalDate.now(clock));
     }
 
     // End-of-day balance. The opening balance precedes every recorded
     // transaction, so it also applies to dates before the account was created.
-    public BigDecimal getBalanceAt(UUID userId, UUID accountId, LocalDate date) {
+    public AccountBalance getBalanceAt(UUID userId, UUID accountId, LocalDate date) {
 
         Objects.requireNonNull(userId, "User is required");
         Objects.requireNonNull(accountId, "Account is required");
         Objects.requireNonNull(date, "Date is required");
 
         if (date.isAfter(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("Balance date cannot be in the future");
+            throw new InvalidRequestException("Balance date cannot be in the future");
         }
 
         return transactionRepository.findConfirmedAccountBalance(userId, accountId, date)
-                .orElseThrow(() -> new NoSuchElementException("Account not found"));
+                .map(balance -> new AccountBalance(
+                        accountId, date, balance.getAmount(), balance.getCurrency()))
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
     }
 
     // ==========================================
@@ -243,7 +252,7 @@ public class AccountService {
         Objects.requireNonNull(endDate, "End date is required");
 
         if (!startDate.isBefore(endDate)) {
-            throw new IllegalArgumentException("Start date must be before end date");
+            throw new InvalidRequestException("Start date must be before end date");
         }
 
         PageRequest request = ServiceRequests.page(page, size);

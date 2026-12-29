@@ -1,5 +1,6 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.billing.BillPayment;
@@ -14,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -95,7 +95,7 @@ public class BillPaymentService {
         if (original.isPresent()) {
             return billPaymentRepository
                     .findByTransaction_IdAndUser_Id(original.get().getId(), userId)
-                    .orElseThrow(() -> new NoSuchElementException("Payment not found"))
+                    .orElseThrow(() -> new ResourceNotFoundException("Payment not found"))
                     .getId();
         }
 

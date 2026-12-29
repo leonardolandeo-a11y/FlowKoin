@@ -15,7 +15,7 @@ class AccountConcurrencyTest extends FinancialIntegrationTest {
 
     // Fixtures are new, so every account is at version 0.
     private Long deactivate(UUID account) {
-        return accountService.deactivateAccount(userId, account, 0L);
+        return accountService.deactivateAccount(userId, account, 0L).getVersion();
     }
 
     private UUID transferToBank() {
@@ -126,6 +126,16 @@ class AccountConcurrencyTest extends FinancialIntegrationTest {
 
         assertInstanceOf(ObjectOptimisticLockingFailureException.class, second);
         assertEquals("First", accountService.getAccount(userId, cash).getName());
+    }
+
+    // The movement does not change the account version, so waiting is enough.
+    @Test
+    void shouldUpdateAfterConcurrentTransfer() throws Exception {
+        assertInstanceOf(Account.class, race(
+                this::transferToBank,
+                () -> accountService.updateDetails(userId, cash, "Renamed", null, 0L)));
+        assertEquals("Renamed", accountService.getAccount(userId, cash).getName());
+        assertBalance("990", cash);
     }
 
     @Test

@@ -153,7 +153,7 @@ abstract class FinancialIntegrationTest {
 
     void assertBalance(String expected, UUID account) {
         assertMoney(expected, transactionRepository
-                .findConfirmedAccountBalance(userId, account, LocalDate.of(2100, 1, 1)).orElseThrow());
+                .findConfirmedAccountBalance(userId, account, LocalDate.of(2100, 1, 1)).orElseThrow().getAmount());
     }
 
     void assertOutstanding(String expected) {
