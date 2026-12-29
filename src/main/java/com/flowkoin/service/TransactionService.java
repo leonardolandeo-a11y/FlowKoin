@@ -12,8 +12,10 @@ import com.flowkoin.model.transaction.TransactionStatus;
 import com.flowkoin.model.transaction.TransactionType;
 import com.flowkoin.repository.CategoryRepository;
 import com.flowkoin.repository.TransactionRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -58,6 +60,26 @@ public class TransactionService {
 
         return transactionRepository.findByIdAndUser_Id(transactionId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
+    }
+
+    // The snapshot keeps a page consistent with its total, as in the history of
+    // an account.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Transaction> getHistory(
+            UUID userId,
+            LocalDate startDate,
+            LocalDate endDate,
+            int page,
+            int size
+    ) {
+
+        Objects.requireNonNull(userId, "User is required");
+        ServiceRequests.requirePeriod(startDate, endDate);
+
+        return transactionRepository
+                .findAllByUser_IdAndTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDescCreatedAtDescIdAsc(
+                        userId, startDate, endDate, ServiceRequests.page(page, size)
+                );
     }
 
     // ==========================================
