@@ -14,6 +14,18 @@ spring:
     validate-on-migrate: true
     baseline-on-migrate: false
     clean-disabled: true
+  mvc:
+    format:
+      date: iso
+  jackson:
+    deserialization:
+      # A misspelled or forbidden field is an error, not something to ignore.
+      fail-on-unknown-properties: true
+      # Otherwise version 0.5 would be read as 0.
+      accept-float-as-int: false
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
   session:
     timeout: 30m
     jdbc:
