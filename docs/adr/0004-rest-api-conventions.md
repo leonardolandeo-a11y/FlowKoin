@@ -119,5 +119,6 @@ before any client needs it. Reconsider it, without its UI, with the first fronte
 - History can only be filtered by date, and rows added between two requests can shift its pages.
 - The limit applies to each lock wait, not to the whole request. Category edits set it since
   [ADR 0005](0005-category-api.md). Changing the category of a transaction does since
-  [ADR 0006](0006-transaction-api.md). Edits of bills do not yet; they must before they are exposed.
+  [ADR 0006](0006-transaction-api.md). Edits of bills do since
+  [ADR 0008](0008-bill-api.md).
 - `urn:flowkoin` is not a registered namespace. Use a URL if the project gets a domain.
