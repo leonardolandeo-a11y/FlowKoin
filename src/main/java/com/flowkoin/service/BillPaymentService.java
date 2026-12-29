@@ -1,6 +1,7 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
@@ -111,7 +112,7 @@ public class BillPaymentService {
         Bill bill = lockManager.lockBill(userId, billId);
 
         if (!account.getCurrency().equals(bill.getCurrency())) {
-            throw new IllegalArgumentException("Account and bill currencies must match");
+            throw new InvalidRequestException("Account and bill currencies must match");
         }
 
         spendingPolicy.requirePayable(bill, paymentAmount);

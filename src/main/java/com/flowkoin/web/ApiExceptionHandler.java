@@ -2,6 +2,7 @@ package com.flowkoin.web;
 
 import com.flowkoin.exception.BillOverpaymentException;
 import com.flowkoin.exception.CancelledBillException;
+import com.flowkoin.exception.ConfirmedPaymentsException;
 import com.flowkoin.exception.DuplicateCategoryException;
 import com.flowkoin.exception.DuplicateEmailException;
 import com.flowkoin.exception.HashingCapacityExceededException;
@@ -17,6 +18,7 @@ import com.flowkoin.exception.RegistrationDisabledException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.exception.TooManyLoginAttemptsException;
 import com.flowkoin.exception.TooManyRegistrationsException;
+import com.flowkoin.exception.TotalBelowPaidException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -101,7 +103,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(ProblemType.DUPLICATE_CATEGORY, exception.getMessage());
     }
 
-    // The messages of this one and of the overpayment contain balances.
+    // The messages of this one and of the next two contain amounts.
     @ExceptionHandler
     ProblemDetail handle(InsufficientFundsException exception) {
         return problem(ProblemType.INSUFFICIENT_FUNDS,
@@ -112,6 +114,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handle(BillOverpaymentException exception) {
         return problem(ProblemType.BILL_OVERPAYMENT,
                 "The amount exceeds what remains to be paid");
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(TotalBelowPaidException exception) {
+        return problem(ProblemType.TOTAL_BELOW_PAID,
+                "The total is less than what is already paid");
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(ConfirmedPaymentsException exception) {
+        return problem(ProblemType.CONFIRMED_PAYMENTS, exception.getMessage());
     }
 
     @ExceptionHandler

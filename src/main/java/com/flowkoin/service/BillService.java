@@ -1,7 +1,9 @@
 package com.flowkoin.service;
 
-import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.exception.CancelledBillException;
+import com.flowkoin.exception.ConfirmedPaymentsException;
 import com.flowkoin.exception.ResourceNotFoundException;
+import com.flowkoin.exception.TotalBelowPaidException;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.billing.BillPayment;
 import com.flowkoin.model.common.DomainValidation;
@@ -192,7 +194,7 @@ public class BillService {
         BigDecimal paidAmount = findPaidAmount(userId, billId);
 
         if (newTotal.compareTo(paidAmount) < 0) {
-            throw BillOverpaymentException.totalBelowPaid(newTotal, paidAmount);
+            throw new TotalBelowPaidException(newTotal, paidAmount);
         }
 
         bill.changeTotalAmount(newTotal);
@@ -216,7 +218,7 @@ public class BillService {
         if (bill.isCancelled()) {
 
             if (!cancellationReason.equals(bill.getCancellationReason())) {
-                throw new IllegalStateException(
+                throw new CancelledBillException(
                         "Bill was already cancelled with a different reason"
                 );
             }
@@ -227,7 +229,7 @@ public class BillService {
         requireVersion(bill, expectedVersion);
 
         if (findPaidAmount(userId, billId).signum() > 0) {
-            throw new IllegalStateException("Bill has confirmed payments");
+            throw new ConfirmedPaymentsException();
         }
 
         bill.cancel(clock.instant(), cancellationReason);

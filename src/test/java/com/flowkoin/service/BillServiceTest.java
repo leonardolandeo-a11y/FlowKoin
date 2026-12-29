@@ -1,6 +1,7 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.exception.TotalBelowPaidException;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.billing.BillPayment;
 import org.junit.jupiter.api.Test;
@@ -191,7 +192,7 @@ class BillServiceTest extends FinancialIntegrationTest {
 
         payBill(bank, "200", null);
 
-        assertThrows(BillOverpaymentException.class, () -> changeTotal("199.9999", 0L));
+        assertThrows(TotalBelowPaidException.class, () -> changeTotal("199.9999", 0L));
         assertThrows(IllegalArgumentException.class, () -> changeTotal("0", 0L));
         assertThrows(ObjectOptimisticLockingFailureException.class, () -> changeTotal("300", 7L));
 

@@ -1,6 +1,8 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.exception.ConfirmedPaymentsException;
+import com.flowkoin.exception.TotalBelowPaidException;
 import com.flowkoin.model.transaction.Transaction;
 import org.junit.jupiter.api.Test;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -35,7 +37,7 @@ class BillConcurrencyTest extends FinancialIntegrationTest {
 
     @Test
     void shouldNotLowerTotalBelowConcurrentPayment() throws Exception {
-        assertInstanceOf(BillOverpaymentException.class,
+        assertInstanceOf(TotalBelowPaidException.class,
                 race(() -> payBill(bank, "300", null), () -> changeTotal("100")));
         assertOutstanding("200");
     }
@@ -54,7 +56,7 @@ class BillConcurrencyTest extends FinancialIntegrationTest {
 
     @Test
     void shouldNotCancelBillWithConcurrentPayment() throws Exception {
-        assertInstanceOf(IllegalStateException.class,
+        assertInstanceOf(ConfirmedPaymentsException.class,
                 race(() -> payBill(bank, "300", null), this::cancel));
         assertFalse(isCancelled());
     }
