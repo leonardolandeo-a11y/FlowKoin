@@ -8,10 +8,13 @@ import com.flowkoin.web.TransactionRequests.Categorization;
 import com.flowkoin.web.TransactionRequests.Closing;
 import com.flowkoin.web.TransactionRequests.Movement;
 import com.flowkoin.web.TransactionRequests.Transfer;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +32,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /** The contract is described in docs/adr/0006-transaction-api.md. */
+@Tag(name = "Transactions")
 @RestController
 @RequestMapping("/api/transactions")
 class TransactionController {
@@ -55,6 +59,9 @@ class TransactionController {
     // REGISTRATION
     // ==========================================
 
+    @Operation(operationId = "registerTransaction", summary = "Register an income or an expense")
+    @Problems(value = {ProblemType.INSUFFICIENT_FUNDS, ProblemType.INACTIVE_ACCOUNT},
+            untyped = HttpStatus.NOT_FOUND)
     @PostMapping
     ResponseEntity<TransactionResponse> register(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -72,6 +79,9 @@ class TransactionController {
         });
     }
 
+    @Operation(operationId = "transferMoney", summary = "Transfer between two accounts of the user")
+    @Problems(value = {ProblemType.INSUFFICIENT_FUNDS, ProblemType.INACTIVE_ACCOUNT},
+            untyped = HttpStatus.NOT_FOUND)
     @PostMapping("/transfers")
     ResponseEntity<TransactionResponse> transfer(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -98,6 +108,8 @@ class TransactionController {
     // QUERIES
     // ==========================================
 
+    @Operation(operationId = "listTransactions",
+            summary = "List the transactions of the user. `endDate` is exclusive")
     @GetMapping
     PageResponse<TransactionResponse> list(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -114,6 +126,7 @@ class TransactionController {
         );
     }
 
+    @Operation(operationId = "getTransaction", summary = "Get a transaction")
     @GetMapping("/{transactionId}")
     TransactionResponse get(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -128,6 +141,9 @@ class TransactionController {
     // ==========================================
 
     // Transitions need no version: the row is locked and its status decides.
+    @Operation(operationId = "confirmTransaction", summary = "Confirm a pending transaction")
+    @Problems({ProblemType.INVALID_TRANSITION, ProblemType.INACTIVE_ACCOUNT, ProblemType.INSUFFICIENT_FUNDS,
+            ProblemType.BILL_OVERPAYMENT, ProblemType.CANCELLED_BILL})
     @PostMapping("/{transactionId}/confirm")
     TransactionResponse confirm(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -137,6 +153,8 @@ class TransactionController {
                 lifecycleService.confirmTransaction(user.userId(), transactionId));
     }
 
+    @Operation(operationId = "cancelTransaction", summary = "Cancel a pending transaction")
+    @Problems(ProblemType.INVALID_TRANSITION)
     @PostMapping("/{transactionId}/cancel")
     TransactionResponse cancel(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -147,6 +165,8 @@ class TransactionController {
                 user.userId(), transactionId, body.reason()));
     }
 
+    @Operation(operationId = "reverseTransaction", summary = "Reverse a confirmed transaction")
+    @Problems(ProblemType.INVALID_TRANSITION)
     @PostMapping("/{transactionId}/reverse")
     TransactionResponse reverse(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -157,6 +177,9 @@ class TransactionController {
                 user.userId(), transactionId, body.reason()));
     }
 
+    @Operation(operationId = "changeTransactionCategory",
+            summary = "Change or remove the category of a transaction")
+    @Problems({ProblemType.STALE_VERSION, ProblemType.INVALID_TRANSITION})
     @PutMapping("/{transactionId}/category")
     TransactionResponse categorize(
             @AuthenticationPrincipal AuthenticatedUser user,

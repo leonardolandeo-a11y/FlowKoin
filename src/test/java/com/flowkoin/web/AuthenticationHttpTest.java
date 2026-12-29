@@ -5,6 +5,8 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springdoc.webmvc.api.OpenApiWebMvcResource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -13,13 +15,17 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -37,6 +43,8 @@ import static org.junit.jupiter.api.Assertions.*;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "flowkoin.security.password-strength=4"
 )
+// Every response of these tests is checked against the document.
+@TestPropertySource(properties = "springdoc.api-docs.enabled=true")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 abstract class AuthenticationHttpTest {
@@ -54,6 +62,12 @@ abstract class AuthenticationHttpTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    ObjectProvider<OpenApiWebMvcResource> documentation;
+
+    // The document is the same in every context, so it is generated once.
+    static ApiDocument document;
 
     String email;
 
@@ -118,7 +132,11 @@ abstract class AuthenticationHttpTest {
                 request.cookie(csrf);
             }
 
-            MockHttpServletResponse response = mockMvc.perform(request).andReturn().getResponse();
+            MvcResult result = mockMvc.perform(request).andReturn();
+            MockHttpServletResponse response = result.getResponse();
+            if (document != null) {
+                document.check(result.getRequest().getMethod(), result.getRequest().getRequestURI(), response);
+            }
             assertFalse(response.getContentAsString().contains("bcrypt"), "password hash exposed");
 
             for (Cookie cookie : response.getCookies()) {
@@ -174,6 +192,15 @@ abstract class AuthenticationHttpTest {
     void registerUser() throws Exception {
         email = UUID.randomUUID() + "@example.com";
         assertEquals(201, client().register(email, PASSWORD));
+    }
+
+    @BeforeEach
+    void loadDocument() throws Exception {
+        OpenApiWebMvcResource resource = documentation.getIfAvailable();
+        if (document == null && resource != null) {
+            document = new ApiDocument(
+                    resource.openapiJson(new MockHttpServletRequest(), "/v3/api-docs", Locale.ROOT));
+        }
     }
 
     @AfterEach

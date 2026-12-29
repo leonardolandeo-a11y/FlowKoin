@@ -6,6 +6,8 @@ import com.flowkoin.service.AuthenticationService;
 import com.flowkoin.web.AuthenticationRequests.Login;
 import com.flowkoin.web.AuthenticationRequests.PasswordChange;
 import com.flowkoin.web.AuthenticationRequests.Registration;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /** Logout is handled by the security filter chain. */
+@Tag(name = "Authentication")
 @RestController
 @RequestMapping("/api/auth")
 class AuthenticationController {
@@ -39,6 +42,8 @@ class AuthenticationController {
     record RegisteredUser(UUID id) {}
 
     // Does not log in: the client calls login next.
+    @Operation(operationId = "registerUser", summary = "Create a user. Does not log in")
+    @Problems(untyped = {HttpStatus.CONFLICT, HttpStatus.TOO_MANY_REQUESTS})
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     RegisteredUser register(
@@ -51,6 +56,8 @@ class AuthenticationController {
         ));
     }
 
+    @Operation(operationId = "login", summary = "Start a session")
+    @Problems(untyped = {HttpStatus.UNAUTHORIZED, HttpStatus.TOO_MANY_REQUESTS})
     @PostMapping("/login")
     UserResponse login(
             @Valid @RequestBody Login body,
@@ -66,11 +73,14 @@ class AuthenticationController {
         return UserResponse.from(account);
     }
 
+    @Operation(operationId = "getCurrentUser", summary = "Get the logged-in user")
     @GetMapping("/me")
     UserResponse me(@AuthenticationPrincipal AuthenticatedUser user) {
         return UserResponse.from(authenticationService.getUser(user.userId()));
     }
 
+    @Operation(operationId = "changePassword", summary = "Change the password and end every other session")
+    @Problems(value = ProblemType.STALE_VERSION, untyped = HttpStatus.TOO_MANY_REQUESTS)
     @PostMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void changePassword(

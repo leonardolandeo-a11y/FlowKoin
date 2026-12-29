@@ -37,7 +37,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
-import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -88,52 +87,52 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
     ProblemDetail handle(OptimisticLockingFailureException exception) {
-        return problem(HttpStatus.CONFLICT, "stale-version",
+        return problem(ProblemType.STALE_VERSION,
                 "The resource changed, reload it and try again");
     }
 
     @ExceptionHandler
     ProblemDetail handle(PendingTransactionsException exception) {
-        return problem(HttpStatus.CONFLICT, "pending-transactions", exception.getMessage());
+        return problem(ProblemType.PENDING_TRANSACTIONS, exception.getMessage());
     }
 
     @ExceptionHandler
     ProblemDetail handle(DuplicateCategoryException exception) {
-        return problem(HttpStatus.CONFLICT, "duplicate-category", exception.getMessage());
+        return problem(ProblemType.DUPLICATE_CATEGORY, exception.getMessage());
     }
 
     // The messages of this one and of the overpayment contain balances.
     @ExceptionHandler
     ProblemDetail handle(InsufficientFundsException exception) {
-        return problem(HttpStatus.CONFLICT, "insufficient-funds",
+        return problem(ProblemType.INSUFFICIENT_FUNDS,
                 "The amount exceeds the balance available from the transaction date onward");
     }
 
     @ExceptionHandler
     ProblemDetail handle(BillOverpaymentException exception) {
-        return problem(HttpStatus.CONFLICT, "bill-overpayment",
+        return problem(ProblemType.BILL_OVERPAYMENT,
                 "The amount exceeds what remains to be paid");
     }
 
     @ExceptionHandler
     ProblemDetail handle(CancelledBillException exception) {
-        return problem(HttpStatus.CONFLICT, "cancelled-bill", exception.getMessage());
+        return problem(ProblemType.CANCELLED_BILL, exception.getMessage());
     }
 
     @ExceptionHandler
     ProblemDetail handle(InactiveAccountException exception) {
-        return problem(HttpStatus.CONFLICT, "inactive-account", exception.getMessage());
+        return problem(ProblemType.INACTIVE_ACCOUNT, exception.getMessage());
     }
 
     @ExceptionHandler
     ProblemDetail handle(InvalidTransitionException exception) {
-        return problem(HttpStatus.CONFLICT, "invalid-transition", exception.getMessage());
+        return problem(ProblemType.INVALID_TRANSITION, exception.getMessage());
     }
 
     // Unlike a conflict with the current state, repeating it can never succeed.
     @ExceptionHandler
     ProblemDetail handle(IdempotencyConflictException exception) {
-        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "idempotency-conflict", exception.getMessage());
+        return problem(ProblemType.IDEMPOTENCY_CONFLICT, exception.getMessage());
     }
 
     @ExceptionHandler
@@ -265,9 +264,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     // A type of its own only where the status does not tell the client what to do.
-    private static ProblemDetail problem(HttpStatus status, String type, String detail) {
-        ProblemDetail problem = problem(status, detail);
-        problem.setType(URI.create("urn:flowkoin:problem:" + type));
+    private static ProblemDetail problem(ProblemType type, String detail) {
+        ProblemDetail problem = problem(type.status, detail);
+        problem.setType(type.uri);
         return problem;
     }
 

@@ -5,6 +5,8 @@ import com.flowkoin.service.AuthenticatedUser;
 import com.flowkoin.service.CategoryService;
 import com.flowkoin.web.CategoryRequests.Creation;
 import com.flowkoin.web.CategoryRequests.Details;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +23,7 @@ import java.net.URI;
 import java.util.UUID;
 
 /** The contract is described in docs/adr/0005-category-api.md. */
+@Tag(name = "Categories")
 @RestController
 @RequestMapping("/api/categories")
 class CategoryController {
@@ -32,6 +35,8 @@ class CategoryController {
     }
 
     // Repeating it gives 409, not the category created before.
+    @Operation(operationId = "createCategory", summary = "Create a category")
+    @Problems(ProblemType.DUPLICATE_CATEGORY)
     @PostMapping
     ResponseEntity<CategoryResponse> create(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -43,6 +48,7 @@ class CategoryController {
         return ResponseEntity.created(URI.create("/api/categories/" + created.id())).body(created);
     }
 
+    @Operation(operationId = "listCategories", summary = "List the categories of the user")
     @GetMapping
     ListResponse<CategoryResponse> list(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -55,6 +61,7 @@ class CategoryController {
         );
     }
 
+    @Operation(operationId = "getCategory", summary = "Get a category")
     @GetMapping("/{categoryId}")
     CategoryResponse get(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -63,6 +70,8 @@ class CategoryController {
         return CategoryResponse.from(categoryService.getCategory(user.userId(), categoryId));
     }
 
+    @Operation(operationId = "renameCategory", summary = "Rename a category")
+    @Problems({ProblemType.STALE_VERSION, ProblemType.DUPLICATE_CATEGORY})
     @PutMapping("/{categoryId}")
     CategoryResponse rename(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -73,6 +82,8 @@ class CategoryController {
                 user.userId(), categoryId, body.name(), body.version()));
     }
 
+    @Operation(operationId = "deactivateCategory", summary = "Deactivate a category")
+    @Problems(ProblemType.STALE_VERSION)
     @PostMapping("/{categoryId}/deactivate")
     CategoryResponse deactivate(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -83,6 +94,8 @@ class CategoryController {
                 categoryService.deactivateCategory(user.userId(), categoryId, body.version()));
     }
 
+    @Operation(operationId = "reactivateCategory", summary = "Reactivate a category")
+    @Problems(ProblemType.STALE_VERSION)
     @PostMapping("/{categoryId}/reactivate")
     CategoryResponse reactivate(
             @AuthenticationPrincipal AuthenticatedUser user,
