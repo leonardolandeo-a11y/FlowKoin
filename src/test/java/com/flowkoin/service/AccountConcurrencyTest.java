@@ -15,7 +15,7 @@ class AccountConcurrencyTest extends FinancialIntegrationTest {
 
     // Fixtures are new, so every account is at version 0.
     private Long deactivate(UUID account) {
-        return accountService.deactivateAccount(userId, account, 0L);
+        return accountService.deactivateAccount(userId, account, 0L).getVersion();
     }
 
     private UUID transferToBank() {

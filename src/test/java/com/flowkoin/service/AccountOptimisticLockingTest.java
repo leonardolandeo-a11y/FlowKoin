@@ -192,7 +192,7 @@ class AccountOptimisticLockingTest {
                 accountId,
                 "Savings",
                 0L
-        );
+        ).getVersion();
 
         assertEquals(1L, newVersion.longValue());
 

@@ -68,6 +68,13 @@ class FinancialLockManager {
             );
         }
 
+        limitLockWait();
+    }
+
+    // Also covers the row lock taken by a plain UPDATE, so an optimistic edit
+    // needs only this call and no lock of its own.
+    void limitLockWait() {
+
         // Same effect as SET LOCAL: ends with the transaction.
         jdbcTemplate.queryForObject(
                 "SELECT set_config('lock_timeout', ?, TRUE)",

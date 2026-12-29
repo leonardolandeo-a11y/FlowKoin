@@ -49,7 +49,7 @@ class AccountServiceTest extends FinancialIntegrationTest {
 
     private UUID create(AccountType type, String currency, String openingBalance) {
         return accountService.createAccount(
-                userId, " Savings ", type, "BCP", currency, new BigDecimal(openingBalance));
+                userId, " Savings ", type, "BCP", currency, new BigDecimal(openingBalance)).getId();
     }
 
     private UUID pendingTransfer(UUID from, UUID to) {
@@ -133,7 +133,7 @@ class AccountServiceTest extends FinancialIntegrationTest {
     void shouldUpdateDetailsWithExpectedVersion() {
 
         Long initial = version(cash);
-        Long updated = accountService.updateDetails(userId, cash, "Wallet", "Home", initial);
+        Long updated = accountService.updateDetails(userId, cash, "Wallet", "Home", initial).getVersion();
 
         Account account = accountService.getAccount(userId, cash);
         assertEquals("Wallet", account.getName());
@@ -175,18 +175,18 @@ class AccountServiceTest extends FinancialIntegrationTest {
     void shouldDeactivateAndReactivateWithBalance() {
 
         Long initial = version(cash);
-        Long inactive = accountService.deactivateAccount(userId, cash, initial);
+        Long inactive = accountService.deactivateAccount(userId, cash, initial).getVersion();
         assertFalse(accountService.getAccount(userId, cash).isActive());
         assertThrows(IllegalStateException.class, () -> expense(cash, "1"));
         assertBalance("1000", cash);
 
         // A retry still holds the old version.
-        assertEquals(inactive, accountService.deactivateAccount(userId, cash, initial));
+        assertEquals(inactive, accountService.deactivateAccount(userId, cash, initial).getVersion());
 
         assertThrows(ObjectOptimisticLockingFailureException.class,
                 () -> accountService.reactivateAccount(userId, cash, initial));
-        Long active = accountService.reactivateAccount(userId, cash, inactive);
-        assertEquals(active, accountService.reactivateAccount(userId, cash, inactive));
+        Long active = accountService.reactivateAccount(userId, cash, inactive).getVersion();
+        assertEquals(active, accountService.reactivateAccount(userId, cash, inactive).getVersion());
 
         // A delayed duplicate must not undo the reactivation.
         assertThrows(ObjectOptimisticLockingFailureException.class,
