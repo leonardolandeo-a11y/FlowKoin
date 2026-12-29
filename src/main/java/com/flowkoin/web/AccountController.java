@@ -3,7 +3,6 @@ package com.flowkoin.web;
 import com.flowkoin.service.AccountBalance;
 import com.flowkoin.service.AccountService;
 import com.flowkoin.service.AuthenticatedUser;
-import com.flowkoin.web.AccountRequests.Activation;
 import com.flowkoin.web.AccountRequests.Creation;
 import com.flowkoin.web.AccountRequests.Details;
 import jakarta.validation.Valid;
@@ -89,7 +88,7 @@ class AccountController {
     AccountResponse deactivate(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID accountId,
-            @Valid @RequestBody Activation body
+            @Valid @RequestBody ActivationRequest body
     ) {
         return AccountResponse.from(
                 accountService.deactivateAccount(user.userId(), accountId, body.version()));
@@ -99,7 +98,7 @@ class AccountController {
     AccountResponse reactivate(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID accountId,
-            @Valid @RequestBody Activation body
+            @Valid @RequestBody ActivationRequest body
     ) {
         return AccountResponse.from(
                 accountService.reactivateAccount(user.userId(), accountId, body.version()));

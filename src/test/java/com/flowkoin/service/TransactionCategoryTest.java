@@ -19,7 +19,7 @@ class TransactionCategoryTest extends FinancialIntegrationTest {
 
     @BeforeEach
     void createSecondCategory() {
-        food = categoryService.createCategory(userId, "Food", CategoryType.EXPENSE);
+        food = categoryService.createCategory(userId, "Food", CategoryType.EXPENSE).getId();
     }
 
     private Long change(UUID transaction, UUID category, Long version) {

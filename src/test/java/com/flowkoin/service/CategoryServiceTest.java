@@ -13,10 +13,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static com.flowkoin.model.category.CategoryType.EXPENSE;
 import static com.flowkoin.model.category.CategoryType.INCOME;
@@ -25,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CategoryServiceTest extends FinancialIntegrationTest {
 
     private UUID create(String name, CategoryType type) {
-        return categoryService.createCategory(userId, name, type);
+        return categoryService.createCategory(userId, name, type).getId();
     }
 
     private Category get(UUID id) {
@@ -65,7 +61,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
         jdbcTemplate.update("UPDATE users SET active = FALSE WHERE id = ?", userId);
         assertThrows(IllegalStateException.class, () -> create("Food", EXPENSE));
-        assertEquals(2, categoryService.listCategories(userId).size());
+        assertEquals(2, categoryService.listCategories(userId, null, true).size());
     }
 
     @Test
@@ -92,9 +88,9 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
         // The fixtures are named EXPENSE and INCOME.
         assertEquals(List.of("EXPENSE", "Food", "INCOME", "Travel"),
-                categoryService.listCategories(userId).stream().map(Category::getName).toList());
+                categoryService.listCategories(userId, null, true).stream().map(Category::getName).toList());
         assertEquals(List.of(expenseCategory, food),
-                categoryService.listActiveCategories(userId, EXPENSE).stream().map(Category::getId).toList());
+                categoryService.listCategories(userId, EXPENSE, false).stream().map(Category::getId).toList());
     }
 
     @Test
@@ -124,7 +120,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
         create("Travel", EXPENSE);
 
         // Changing only the case does not conflict with itself.
-        Long version = categoryService.renameCategory(userId, id, "FOOD", 0L);
+        Long version = categoryService.renameCategory(userId, id, "FOOD", 0L).getVersion();
         assertEquals("FOOD", get(id).getName());
         assertEquals(version, get(id).getVersion());
 
@@ -158,13 +154,13 @@ class CategoryServiceTest extends FinancialIntegrationTest {
     void shouldDefineRepeatedActivationChanges() {
 
         UUID id = expenseCategory;
-        Long inactive = categoryService.deactivateCategory(userId, id, 0L);
-        assertEquals(inactive, categoryService.deactivateCategory(userId, id, 0L));
+        Long inactive = categoryService.deactivateCategory(userId, id, 0L).getVersion();
+        assertEquals(inactive, categoryService.deactivateCategory(userId, id, 0L).getVersion());
 
         assertThrows(ObjectOptimisticLockingFailureException.class,
                 () -> categoryService.reactivateCategory(userId, id, 0L));
-        Long active = categoryService.reactivateCategory(userId, id, inactive);
-        assertEquals(active, categoryService.reactivateCategory(userId, id, inactive));
+        Long active = categoryService.reactivateCategory(userId, id, inactive).getVersion();
+        assertEquals(active, categoryService.reactivateCategory(userId, id, inactive).getVersion());
 
         // A delayed duplicate must not undo the reactivation.
         assertThrows(ObjectOptimisticLockingFailureException.class,
@@ -197,7 +193,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
     void shouldCreateNameOnceConcurrently() throws Exception {
         assertInstanceOf(DuplicateCategoryException.class,
                 race(() -> create("Food", EXPENSE), () -> create("food", EXPENSE)));
-        assertEquals(3, categoryService.listCategories(userId).size());
+        assertEquals(3, categoryService.listCategories(userId, null, true).size());
     }
 
     @Test
@@ -224,21 +220,38 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
     @Test
     void shouldRenameAfterConcurrentExpense() throws Exception {
-        assertInstanceOf(Long.class, race(
+        assertInstanceOf(Category.class, race(
                 () -> spendOn(expenseCategory, CONFIRMED, null),
                 () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L)));
+    }
+
+    // A rename locks the row against new references, so the expense waits for it.
+    @Test
+    void shouldRegisterExpenseAfterConcurrentRename() throws Exception {
+        assertInstanceOf(UUID.class, race(
+                () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L),
+                () -> spendOn(expenseCategory, CONFIRMED, null)));
+        assertBalance("990", cash);
+    }
+
+    // Names belong to a user: another one never waits for them.
+    @Test
+    void shouldNotWaitForNameOfAnotherUser() {
+        assertInstanceOf(UUID.class, whileOpen(
+                () -> categoryService.createCategory(otherUserId, "Food", EXPENSE),
+                () -> create("Food", EXPENSE)));
     }
 
     @Test
     void shouldNotBlockDeactivationAndExpenseOnEachOther() {
 
         // Both orders are equivalent to registering the expense first.
-        assertInstanceOf(Long.class, whileOpen(
+        assertInstanceOf(Category.class, whileOpen(
                 () -> spendOn(expenseCategory, CONFIRMED, null),
                 () -> categoryService.deactivateCategory(userId, expenseCategory, 0L)));
         assertFalse(get(expenseCategory).isActive());
 
-        Long active = categoryService.reactivateCategory(userId, expenseCategory, 1L);
+        Long active = categoryService.reactivateCategory(userId, expenseCategory, 1L).getVersion();
         assertInstanceOf(UUID.class, whileOpen(
                 () -> categoryService.deactivateCategory(userId, expenseCategory, active),
                 () -> spendOn(expenseCategory, CONFIRMED, null)));
@@ -246,19 +259,5 @@ class CategoryServiceTest extends FinancialIntegrationTest {
         assertFalse(get(expenseCategory).isActive());
         assertBalance("980", cash);
         assertThrows(NoSuchElementException.class, () -> spendOn(expenseCategory, CONFIRMED, null));
-    }
-
-    // The second operation must finish while the first is still uncommitted.
-    private Object whileOpen(Runnable first, Callable<?> second) {
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            return readCommitted().execute(status -> {
-                first.run();
-                try {
-                    return executor.submit(() -> outcome(second)).get(4, TimeUnit.SECONDS);
-                } catch (Exception exception) {
-                    throw new AssertionError(exception);
-                }
-            });
-        }
     }
 }

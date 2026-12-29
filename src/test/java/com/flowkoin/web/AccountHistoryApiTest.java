@@ -2,13 +2,10 @@ package com.flowkoin.web;
 
 import com.flowkoin.model.transaction.TransactionStatus;
 import com.flowkoin.service.TransactionLifecycleService;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
@@ -23,9 +20,6 @@ class AccountHistoryApiTest extends AccountHttpTest {
 
     @Autowired
     private TransactionLifecycleService lifecycleService;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     // ==========================================
     // BALANCES
@@ -154,17 +148,6 @@ class AccountHistoryApiTest extends AccountHttpTest {
         // Select and update, with no read after the update.
         assertEquals(3, statements(() -> owner.put(ACCOUNTS + "/" + account,
                 "{\"name\": \"New\", \"institution\": null, \"version\": 0}")));
-    }
-
-    private interface Request {
-        MockHttpServletResponse send() throws Exception;
-    }
-
-    private long statements(Request request) throws Exception {
-        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.clear();
-        assertEquals(200, request.send().getStatus());
-        return statistics.getPrepareStatementCount();
     }
 
     // ==========================================
