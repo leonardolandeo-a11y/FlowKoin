@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+/** Changes return the category as the operation left it; see AccountService. */
 @Service
 public class CategoryService {
 
@@ -28,13 +29,16 @@ public class CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final FinancialLockManager lockManager;
 
     CategoryService(
             CategoryRepository categoryRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            FinancialLockManager lockManager
     ) {
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
+        this.lockManager = lockManager;
     }
 
     // ==========================================
@@ -42,14 +46,17 @@ public class CategoryService {
     // ==========================================
 
     @Transactional
-    public UUID createCategory(UUID userId, String name, CategoryType type) {
+    public Category createCategory(UUID userId, String name, CategoryType type) {
+
+        // Also covers the wait for another transaction that is taking the name.
+        lockManager.limitLockWait();
 
         User user = ServiceRequests.activeUser(userRepository, userId);
 
         Category category = new Category(user, name, type);
         saveUniqueName(() -> categoryRepository.saveAndFlush(category));
 
-        return category.getId();
+        return category;
     }
 
     // ==========================================
@@ -82,7 +89,7 @@ public class CategoryService {
 
     // Past transactions show the new name, because they refer to the category.
     @Transactional
-    public Long renameCategory(
+    public Category renameCategory(
             UUID userId,
             UUID categoryId,
             String name,
@@ -94,7 +101,7 @@ public class CategoryService {
         category.rename(name);
         saveUniqueName(categoryRepository::flush);
 
-        return category.getVersion();
+        return category;
     }
 
     // Needs no lock, unlike an account: no rule depends on which transactions
@@ -103,7 +110,7 @@ public class CategoryService {
     //
     // Requesting the current state is a no-op for any expectedVersion.
     @Transactional
-    public Long deactivateCategory(UUID userId, UUID categoryId, Long expectedVersion) {
+    public Category deactivateCategory(UUID userId, UUID categoryId, Long expectedVersion) {
 
         Category category = findCategory(userId, categoryId, expectedVersion);
 
@@ -113,11 +120,11 @@ public class CategoryService {
             categoryRepository.flush();
         }
 
-        return category.getVersion();
+        return category;
     }
 
     @Transactional
-    public Long reactivateCategory(UUID userId, UUID categoryId, Long expectedVersion) {
+    public Category reactivateCategory(UUID userId, UUID categoryId, Long expectedVersion) {
 
         Category category = findCategory(userId, categoryId, expectedVersion);
 
@@ -127,11 +134,12 @@ public class CategoryService {
             categoryRepository.flush();
         }
 
-        return category.getVersion();
+        return category;
     }
 
     private Category findCategory(UUID userId, UUID categoryId, Long expectedVersion) {
         Objects.requireNonNull(expectedVersion, "Category version is required");
+        lockManager.limitLockWait();
         return getCategory(userId, categoryId);
     }
 

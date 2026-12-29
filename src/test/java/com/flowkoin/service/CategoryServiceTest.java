@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CategoryServiceTest extends FinancialIntegrationTest {
 
     private UUID create(String name, CategoryType type) {
-        return categoryService.createCategory(userId, name, type);
+        return categoryService.createCategory(userId, name, type).getId();
     }
 
     private Category get(UUID id) {
@@ -124,7 +124,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
         create("Travel", EXPENSE);
 
         // Changing only the case does not conflict with itself.
-        Long version = categoryService.renameCategory(userId, id, "FOOD", 0L);
+        Long version = categoryService.renameCategory(userId, id, "FOOD", 0L).getVersion();
         assertEquals("FOOD", get(id).getName());
         assertEquals(version, get(id).getVersion());
 
@@ -158,13 +158,13 @@ class CategoryServiceTest extends FinancialIntegrationTest {
     void shouldDefineRepeatedActivationChanges() {
 
         UUID id = expenseCategory;
-        Long inactive = categoryService.deactivateCategory(userId, id, 0L);
-        assertEquals(inactive, categoryService.deactivateCategory(userId, id, 0L));
+        Long inactive = categoryService.deactivateCategory(userId, id, 0L).getVersion();
+        assertEquals(inactive, categoryService.deactivateCategory(userId, id, 0L).getVersion());
 
         assertThrows(ObjectOptimisticLockingFailureException.class,
                 () -> categoryService.reactivateCategory(userId, id, 0L));
-        Long active = categoryService.reactivateCategory(userId, id, inactive);
-        assertEquals(active, categoryService.reactivateCategory(userId, id, inactive));
+        Long active = categoryService.reactivateCategory(userId, id, inactive).getVersion();
+        assertEquals(active, categoryService.reactivateCategory(userId, id, inactive).getVersion());
 
         // A delayed duplicate must not undo the reactivation.
         assertThrows(ObjectOptimisticLockingFailureException.class,
@@ -224,7 +224,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
     @Test
     void shouldRenameAfterConcurrentExpense() throws Exception {
-        assertInstanceOf(Long.class, race(
+        assertInstanceOf(Category.class, race(
                 () -> spendOn(expenseCategory, CONFIRMED, null),
                 () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L)));
     }
@@ -233,12 +233,12 @@ class CategoryServiceTest extends FinancialIntegrationTest {
     void shouldNotBlockDeactivationAndExpenseOnEachOther() {
 
         // Both orders are equivalent to registering the expense first.
-        assertInstanceOf(Long.class, whileOpen(
+        assertInstanceOf(Category.class, whileOpen(
                 () -> spendOn(expenseCategory, CONFIRMED, null),
                 () -> categoryService.deactivateCategory(userId, expenseCategory, 0L)));
         assertFalse(get(expenseCategory).isActive());
 
-        Long active = categoryService.reactivateCategory(userId, expenseCategory, 1L);
+        Long active = categoryService.reactivateCategory(userId, expenseCategory, 1L).getVersion();
         assertInstanceOf(UUID.class, whileOpen(
                 () -> categoryService.deactivateCategory(userId, expenseCategory, active),
                 () -> spendOn(expenseCategory, CONFIRMED, null)));
