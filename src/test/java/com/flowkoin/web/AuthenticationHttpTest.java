@@ -79,7 +79,7 @@ abstract class AuthenticationHttpTest {
             return write(HttpMethod.PUT, path, body);
         }
 
-        private MockHttpServletResponse write(HttpMethod method, String path, String body)
+        MockHttpServletResponse write(HttpMethod method, String path, String body)
                 throws Exception {
 
             if (csrf == null) {

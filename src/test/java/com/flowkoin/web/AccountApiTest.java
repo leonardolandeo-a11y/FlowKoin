@@ -7,14 +7,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.Answer;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.util.RawValue;
@@ -24,18 +22,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 class AccountApiTest extends AccountHttpTest {
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
 
     // ==========================================
     // CREATION AND QUERIES
@@ -308,14 +300,7 @@ class AccountApiTest extends AccountHttpTest {
                         () -> act(account, "deactivate", 0),
                         () -> update(account, "Late", "null", "0"))) {
 
-            MockHttpServletResponse response = whileAccountIsLocked(change);
-
-            // The whole body: nothing about SQL, locks or tables.
-            assertEquals(jsonMapper.readTree("""
-                    {"status": 503, "title": "Service Unavailable",
-                     "detail": "The resource is busy, try again shortly"}
-                    """), assertProblem(503, response));
-            assertEquals("1", response.getHeader("Retry-After"));
+            assertBusy(whileAccountIsLocked(change));
         }
 
         // Nothing was written, so the same version still works.
@@ -334,20 +319,9 @@ class AccountApiTest extends AccountHttpTest {
         }));
     }
 
-    // An operation that never gives up fails here and ends once the lock is released.
     private <T> T whileAccountIsLocked(Callable<T> operation) {
-        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-        return transactionTemplate.execute(status -> {
-            jdbcTemplate.queryForList(
-                    "SELECT id FROM accounts WHERE id = ?::uuid FOR UPDATE", account);
-            try {
-                return executor.submit(operation).get(5, TimeUnit.SECONDS);
-            } catch (Exception exception) {
-                throw new AssertionError("The wait was not bounded", exception);
-            } finally {
-                executor.shutdown();
-            }
-        });
+        return whileOpen(() -> jdbcTemplate.queryForList(
+                "SELECT id FROM accounts WHERE id = ?::uuid FOR UPDATE", account), operation);
     }
 
     // ==========================================
@@ -369,14 +343,14 @@ class AccountApiTest extends AccountHttpTest {
         String tail = suffix == null ? "" : suffix;
         String missing = UUID.randomUUID().toString();
 
-        MockHttpServletResponse foreignResponse = send(owner, method, foreign, tail, body);
-        MockHttpServletResponse missingResponse = send(owner, method, missing, tail, body);
+        MockHttpServletResponse foreignResponse = send(owner, method, path(foreign) + tail, body);
+        MockHttpServletResponse missingResponse = send(owner, method, path(missing) + tail, body);
 
         assertEquals("Account not found",
                 assertProblem(404, foreignResponse).get("detail").asString());
         assertEquals(missingResponse.getContentAsString().replace(missing, foreign),
                 foreignResponse.getContentAsString());
-        assertProblem(401, send(client(), method, account, tail, body));
+        assertProblem(401, send(client(), method, path(account) + tail, body));
 
         JsonNode untouched = json(stranger.get(path(foreign)));
         assertEquals("Foreign", untouched.get("name").asString());
@@ -408,15 +382,6 @@ class AccountApiTest extends AccountHttpTest {
         return ACCOUNTS + "/" + id;
     }
 
-    private MockHttpServletResponse send(
-            Client client, String method, String id, String suffix, String body) throws Exception {
-        return switch (method) {
-            case "GET" -> client.get(path(id) + suffix);
-            case "PUT" -> client.put(path(id) + suffix, body);
-            default -> client.post(path(id) + suffix, body);
-        };
-    }
-
     private MockHttpServletResponse update(
             String id, String name, String institution, String version) throws Exception {
         return owner.put(path(id), """
@@ -436,10 +401,5 @@ class AccountApiTest extends AccountHttpTest {
                         """);
         body.putRawValue(field, new RawValue(value));
         return owner.post(ACCOUNTS, jsonMapper.writeValueAsString(body));
-    }
-
-    private void assertStale(MockHttpServletResponse response) throws Exception {
-        assertEquals("urn:flowkoin:problem:stale-version",
-                assertProblem(409, response).get("type").asString());
     }
 }
