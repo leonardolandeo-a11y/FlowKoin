@@ -75,7 +75,13 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
                 Map.entry("GET /api/bills/{billId}/amounts", "getBillAmounts"),
                 Map.entry("POST /api/bills/{billId}/payments", "payBill"),
                 Map.entry("GET /api/bills/{billId}/payments", "listBillPayments"),
-                Map.entry("GET /api/bills/{billId}/payments/{paymentId}", "getBillPayment")
+                Map.entry("GET /api/bills/{billId}/payments/{paymentId}", "getBillPayment"),
+                Map.entry("GET /api/analytics/dashboard", "getDashboard"),
+                Map.entry("GET /api/analytics/balances", "getBalancesByCurrency"),
+                Map.entry("GET /api/analytics/cash-flow", "getCashFlow"),
+                Map.entry("GET /api/analytics/categories", "getCategoryBreakdown"),
+                Map.entry("GET /api/analytics/trends", "getCashFlowTrend"),
+                Map.entry("GET /api/analytics/bills", "getBillSummary")
         )), ids);
         assertEquals(ids.size(), Set.copyOf(ids.values()).size());
     }
@@ -153,7 +159,10 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
                 "PageResponseTransactionResponse", "Problem", "ValidationProblem", "InvalidField",
                 "BillCreation", "BillDetails", "BillTotalAmount", "BillCancellation", "BillResponse",
                 "BillAmountsResponse", "BillPaymentRegistration", "BillPaymentResponse",
-                "PageResponseBillResponse", "PageResponseBillPaymentResponse"
+                "PageResponseBillResponse", "PageResponseBillPaymentResponse",
+                "DashboardResponse", "CurrencySummary", "BalancesResponse", "CurrencyBalance",
+                "CashFlowResponse", "CurrencyCashFlow", "CategoryBreakdownResponse", "CategoryAmount",
+                "TrendResponse", "CurrencyTrend", "TrendPoint", "BillSummaryResponse", "CurrencyBills"
         )), new TreeSet<>(document.root.at("/components/schemas").propertyNames()));
 
         String text = document.root.toString();
@@ -181,7 +190,10 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
         for (String response : List.of("AccountResponse/properties/openingBalance",
                 "BalanceResponse/properties/amount", "TransactionResponse/properties/amount",
                 "BillResponse/properties/totalAmount", "BillAmountsResponse/properties/outstandingAmount",
-                "BillAmountsResponse/properties/payableAmount")) {
+                "BillAmountsResponse/properties/payableAmount",
+                "CurrencySummary/properties/netCashFlow", "CurrencyBalance/properties/totalBalance",
+                "CategoryAmount/properties/amount", "TrendPoint/properties/income",
+                "CurrencyBills/properties/overdueAmount")) {
             JsonNode amount = document.schema(response);
             assertEquals(Set.of("string"), ApiDocument.types(amount), response);
             assertTrue("-0.5000".matches(amount.get("pattern").asString()));

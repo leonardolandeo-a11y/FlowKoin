@@ -69,7 +69,7 @@ class OpenApiConfiguration {
     ));
 
     private static final String DESCRIPTION = """
-            Personal finances: accounts, categories and transactions.
+            Personal finances: accounts, categories, transactions, bills and analytics.
 
             **Session.** Log in to receive the session cookie; browsers send it by themselves.
 
