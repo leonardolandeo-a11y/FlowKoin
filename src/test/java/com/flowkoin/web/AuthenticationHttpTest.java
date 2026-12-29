@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -71,12 +72,21 @@ abstract class AuthenticationHttpTest {
         }
 
         MockHttpServletResponse post(String path, String body) throws Exception {
+            return write(HttpMethod.POST, path, body);
+        }
+
+        MockHttpServletResponse put(String path, String body) throws Exception {
+            return write(HttpMethod.PUT, path, body);
+        }
+
+        private MockHttpServletResponse write(HttpMethod method, String path, String body)
+                throws Exception {
 
             if (csrf == null) {
                 get("/api/auth/me");
             }
 
-            return send(MockMvcRequestBuilders.post(path)
+            return send(MockMvcRequestBuilders.request(method, path)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body)
                     .header("X-XSRF-TOKEN", csrf.getValue()));

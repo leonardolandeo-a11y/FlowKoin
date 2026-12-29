@@ -128,6 +128,16 @@ class AccountConcurrencyTest extends FinancialIntegrationTest {
         assertEquals("First", accountService.getAccount(userId, cash).getName());
     }
 
+    // The movement does not change the account version, so waiting is enough.
+    @Test
+    void shouldUpdateAfterConcurrentTransfer() throws Exception {
+        assertInstanceOf(Account.class, race(
+                this::transferToBank,
+                () -> accountService.updateDetails(userId, cash, "Renamed", null, 0L)));
+        assertEquals("Renamed", accountService.getAccount(userId, cash).getName());
+        assertBalance("990", cash);
+    }
+
     @Test
     void shouldRejectUpdateAfterConcurrentDeactivation() throws Exception {
 
