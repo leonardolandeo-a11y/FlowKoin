@@ -1,5 +1,6 @@
 package com.flowkoin.model.account;
 
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.model.common.DomainValidation;
 import com.flowkoin.model.user.User;
 import jakarta.persistence.*;
@@ -82,7 +83,7 @@ public class Account {
         this.openingBalance = DomainValidation.money(openingBalance);
 
         if (this.openingBalance.signum() < 0 && !type.isOverdraftAllowed()) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Opening balance cannot be negative for this account type"
             );
         }

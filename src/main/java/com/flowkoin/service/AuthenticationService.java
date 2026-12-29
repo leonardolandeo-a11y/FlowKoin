@@ -4,6 +4,7 @@ import com.flowkoin.exception.DuplicateEmailException;
 import com.flowkoin.exception.InvalidCredentialsException;
 import com.flowkoin.exception.InvalidPasswordException;
 import com.flowkoin.exception.RegistrationDisabledException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.user.User;
 import com.flowkoin.repository.UserRepository;
 import org.hibernate.exception.ConstraintViolationException;
@@ -12,7 +13,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -138,7 +138,7 @@ public class AuthenticationService {
 
     public User getUser(UUID userId) {
         return userRepository.findById(Objects.requireNonNull(userId, "User is required"))
-                .orElseThrow(() -> new NoSuchElementException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     // Counts as a login attempt, so an open session cannot be used to guess

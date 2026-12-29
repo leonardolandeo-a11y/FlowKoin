@@ -1,5 +1,6 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.transaction.Transaction;
@@ -17,7 +18,6 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -95,7 +95,7 @@ class FinancialLockManager {
             accounts.put(
                     accountId,
                     accountRepository.findByIdForUpdate(accountId, userId)
-                            .orElseThrow(() -> new NoSuchElementException("Account not found"))
+                            .orElseThrow(() -> new ResourceNotFoundException("Account not found"))
             );
         }
 
@@ -104,11 +104,11 @@ class FinancialLockManager {
 
     Bill lockBill(UUID userId, UUID billId) {
         return billRepository.findByIdForUpdate(billId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Bill not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
     }
 
     Transaction lockTransaction(UUID userId, UUID transactionId) {
         return transactionRepository.findByIdForUpdate(transactionId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Transaction not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
     }
 }

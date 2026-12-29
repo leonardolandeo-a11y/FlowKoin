@@ -1,10 +1,11 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InvalidRequestException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.user.User;
 import com.flowkoin.repository.UserRepository;
 import org.springframework.data.domain.PageRequest;
 
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -19,11 +20,11 @@ final class ServiceRequests {
     static PageRequest page(int page, int size) {
 
         if (page < 0) {
-            throw new IllegalArgumentException("Page cannot be negative");
+            throw new InvalidRequestException("Page cannot be negative");
         }
 
         if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Page size must be between 1 and " + MAX_PAGE_SIZE
             );
         }
@@ -36,7 +37,7 @@ final class ServiceRequests {
         Objects.requireNonNull(userId, "User is required");
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NoSuchElementException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (!user.isActive()) {
             throw new IllegalStateException("User is inactive");

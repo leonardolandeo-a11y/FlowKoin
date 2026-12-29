@@ -1,6 +1,8 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.exception.PendingTransactionsException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.account.AccountType;
 import com.flowkoin.model.transaction.Transaction;
@@ -19,7 +21,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -78,7 +79,7 @@ public class AccountService {
         Objects.requireNonNull(accountId, "Account is required");
 
         return accountRepository.findByIdAndUser_Id(accountId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
     }
 
     public List<Account> listAccounts(UUID userId) {
@@ -215,11 +216,11 @@ public class AccountService {
         Objects.requireNonNull(date, "Date is required");
 
         if (date.isAfter(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("Balance date cannot be in the future");
+            throw new InvalidRequestException("Balance date cannot be in the future");
         }
 
         return transactionRepository.findConfirmedAccountBalance(userId, accountId, date)
-                .orElseThrow(() -> new NoSuchElementException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
     }
 
     // ==========================================
@@ -243,7 +244,7 @@ public class AccountService {
         Objects.requireNonNull(endDate, "End date is required");
 
         if (!startDate.isBefore(endDate)) {
-            throw new IllegalArgumentException("Start date must be before end date");
+            throw new InvalidRequestException("Start date must be before end date");
         }
 
         PageRequest request = ServiceRequests.page(page, size);

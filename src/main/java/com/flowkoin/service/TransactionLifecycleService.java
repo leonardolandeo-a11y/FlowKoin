@@ -1,5 +1,6 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.transaction.Transaction;
@@ -14,7 +15,6 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -179,7 +179,7 @@ public class TransactionLifecycleService {
 
         TransactionLockTargets targets = transactionRepository
                 .findLockTargets(transactionId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Transaction not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
 
         List<UUID> accountIds = new ArrayList<>();
         accountIds.add(targets.getAccountId());

@@ -1,5 +1,6 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.category.Category;
 import com.flowkoin.model.common.DomainValidation;
@@ -17,7 +18,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -151,7 +151,7 @@ public class TransactionService {
         }
 
         return categoryRepository.findByIdAndUser_IdAndActiveTrue(categoryId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
     // ==========================================
@@ -275,7 +275,7 @@ public class TransactionService {
 
         Transaction transaction = transactionRepository
                 .findByIdAndUser_Id(transactionId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Transaction not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
 
         Category current = transaction.getCategory();
 

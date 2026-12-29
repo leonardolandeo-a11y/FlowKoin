@@ -1,6 +1,7 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.DuplicateCategoryException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.category.Category;
 import com.flowkoin.model.category.CategoryType;
 import com.flowkoin.model.user.User;
@@ -13,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -62,7 +62,7 @@ public class CategoryService {
         Objects.requireNonNull(categoryId, "Category is required");
 
         return categoryRepository.findByIdAndUser_Id(categoryId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
     public List<Category> listCategories(UUID userId) {

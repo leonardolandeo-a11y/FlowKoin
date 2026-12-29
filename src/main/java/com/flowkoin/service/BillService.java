@@ -1,6 +1,7 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.billing.BillPayment;
 import com.flowkoin.model.common.DomainValidation;
@@ -18,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -76,7 +76,7 @@ public class BillService {
         requireIdentifiers(userId, billId);
 
         return billRepository.findByIdAndUser_Id(billId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Bill not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
     }
 
     // Includes cancelled bills.
@@ -117,7 +117,7 @@ public class BillService {
         requireIdentifiers(userId, billId);
 
         return billRepository.findOutstandingAmount(userId, billId, LocalDate.now(clock))
-                .orElseThrow(() -> new NoSuchElementException("Bill not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
     }
 
     // The most that can still be paid: confirmed payments of any date count,
@@ -134,7 +134,7 @@ public class BillService {
 
     private BigDecimal findPaidAmount(UUID userId, UUID billId) {
         return billPaymentRepository.findTotalConfirmedPaidAmount(userId, billId)
-                .orElseThrow(() -> new NoSuchElementException("Bill not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
     }
 
     // ==========================================
