@@ -2,6 +2,7 @@ package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
 import com.flowkoin.exception.InsufficientFundsException;
+import com.flowkoin.model.transaction.Transaction;
 import com.flowkoin.model.transaction.TransactionStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -32,8 +33,8 @@ class FinancialConcurrencyTest extends FinancialIntegrationTest {
         Long[] first = new Long[1];
 
         Object second = race(
-                () -> first[0] = lifecycleService.confirmTransaction(userId, id),
-                () -> lifecycleService.confirmTransaction(userId, id)
+                () -> first[0] = lifecycleService.confirmTransaction(userId, id).getVersion(),
+                () -> lifecycleService.confirmTransaction(userId, id).getVersion()
         );
 
         assertEquals(first[0], second);
@@ -47,8 +48,8 @@ class FinancialConcurrencyTest extends FinancialIntegrationTest {
         Long[] first = new Long[1];
 
         Object second = race(
-                () -> first[0] = lifecycleService.reverseTransaction(userId, id, "Mistake"),
-                () -> lifecycleService.reverseTransaction(userId, id, "Mistake")
+                () -> first[0] = lifecycleService.reverseTransaction(userId, id, "Mistake").getVersion(),
+                () -> lifecycleService.reverseTransaction(userId, id, "Mistake").getVersion()
         );
 
         assertEquals(first[0], second);
@@ -80,7 +81,7 @@ class FinancialConcurrencyTest extends FinancialIntegrationTest {
                 () -> lifecycleService.reverseTransaction(userId, id, "Mistake")
         );
 
-        assertInstanceOf(Long.class, second);
+        assertInstanceOf(Transaction.class, second);
         assertEquals(TransactionStatus.REVERSED, load(id).getStatus());
         assertBalance("1000", cash);
     }
@@ -94,7 +95,7 @@ class FinancialConcurrencyTest extends FinancialIntegrationTest {
 
         Object second = race(
                 () -> expense(cash, "600"),
-                () -> transactionService.registerTransfer(userId, cash, bank, new BigDecimal("600"), DATE, null)
+                () -> transactionService.registerTransfer(userId, cash, bank, new BigDecimal("600"), DATE, null).transaction().getId()
         );
 
         assertInstanceOf(InsufficientFundsException.class, second);
@@ -256,7 +257,7 @@ class FinancialConcurrencyTest extends FinancialIntegrationTest {
                 return submitted;
             });
 
-            assertInstanceOf(UUID.class, transfer.get(20, TimeUnit.SECONDS));
+            assertInstanceOf(RegisteredTransaction.class, transfer.get(20, TimeUnit.SECONDS));
         }
 
         assertTransactionCount(1);

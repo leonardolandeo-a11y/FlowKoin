@@ -23,7 +23,7 @@ class TransactionCategoryTest extends FinancialIntegrationTest {
     }
 
     private Long change(UUID transaction, UUID category, Long version) {
-        return transactionService.changeCategory(userId, transaction, category, version);
+        return transactionService.changeCategory(userId, transaction, category, version).getVersion();
     }
 
     private UUID categoryOf(UUID transaction) {
@@ -33,7 +33,7 @@ class TransactionCategoryTest extends FinancialIntegrationTest {
 
     private UUID categorized(TransactionStatus status) {
         return transactionService.registerExpense(
-                userId, cash, expenseCategory, new BigDecimal("100"), DATE, "Lunch", status, "key-1");
+                userId, cash, expenseCategory, new BigDecimal("100"), DATE, "Lunch", status, "key-1").transaction().getId();
     }
 
     // ==========================================
@@ -127,14 +127,14 @@ class TransactionCategoryTest extends FinancialIntegrationTest {
     void shouldRejectClosedTransactionsAndTransfers() {
 
         UUID reversed = categorized(CONFIRMED);
-        Long reversedVersion = lifecycleService.reverseTransaction(userId, reversed, "Mistake");
+        Long reversedVersion = lifecycleService.reverseTransaction(userId, reversed, "Mistake").getVersion();
         assertThrows(IllegalStateException.class, () -> change(reversed, food, reversedVersion));
 
         UUID cancelled = expense(cash, "1", DATE, PENDING, null);
-        Long cancelledVersion = lifecycleService.cancelTransaction(userId, cancelled, "Mistake");
+        Long cancelledVersion = lifecycleService.cancelTransaction(userId, cancelled, "Mistake").getVersion();
         assertThrows(IllegalStateException.class, () -> change(cancelled, food, cancelledVersion));
 
-        UUID transfer = transactionService.registerTransfer(userId, cash, bank, BigDecimal.TEN, DATE, null);
+        UUID transfer = transactionService.registerTransfer(userId, cash, bank, BigDecimal.TEN, DATE, null).transaction().getId();
         assertThrows(IllegalArgumentException.class, () -> change(transfer, food, 0L));
     }
 
@@ -178,7 +178,7 @@ class TransactionCategoryTest extends FinancialIntegrationTest {
         UUID id = categorized(CONFIRMED);
         assertEquals(2L, race(
                 () -> change(id, food, 0L),
-                () -> lifecycleService.reverseTransaction(userId, id, "Mistake")));
+                () -> lifecycleService.reverseTransaction(userId, id, "Mistake").getVersion()));
         assertEquals(food, categoryOf(id));
         assertEquals(TransactionStatus.REVERSED, load(id).getStatus());
         assertBalance("1000", cash);
@@ -189,7 +189,7 @@ class TransactionCategoryTest extends FinancialIntegrationTest {
         UUID id = categorized(PENDING);
         assertEquals(2L, race(
                 () -> change(id, food, 0L),
-                () -> lifecycleService.confirmTransaction(userId, id)));
+                () -> lifecycleService.confirmTransaction(userId, id).getVersion()));
         assertEquals(food, categoryOf(id));
         assertBalance("900", cash);
     }

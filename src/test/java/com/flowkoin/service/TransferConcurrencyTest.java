@@ -220,7 +220,7 @@ class TransferConcurrencyTest {
                 new BigDecimal(amount),
                 TRANSFER_DATE,
                 "Test internal transfer"
-        );
+        ).transaction().getId();
     }
 
     private BigDecimal balance(UUID accountId) {

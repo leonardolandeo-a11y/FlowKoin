@@ -16,7 +16,7 @@ class IdempotencyTest extends FinancialIntegrationTest {
     }
 
     private UUID transfer(String amount, String key) {
-        return transactionService.registerTransfer(userId, bank, cash, new BigDecimal(amount), DATE, null, key);
+        return transactionService.registerTransfer(userId, bank, cash, new BigDecimal(amount), DATE, null, key).transaction().getId();
     }
 
     // ==========================================
@@ -52,7 +52,7 @@ class IdempotencyTest extends FinancialIntegrationTest {
     void shouldScopeKeysByUser() {
         keyed(cash, "100");
         assertNotNull(transactionService.registerExpense(
-                otherUserId, foreignAccount, null, BigDecimal.ONE, DATE, null, CONFIRMED, "key-1"));
+                otherUserId, foreignAccount, null, BigDecimal.ONE, DATE, null, CONFIRMED, "key-1").transaction().getId());
     }
 
     @Test

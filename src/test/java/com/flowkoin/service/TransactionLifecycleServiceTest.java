@@ -15,15 +15,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class TransactionLifecycleServiceTest extends FinancialIntegrationTest {
 
     private Long confirm(UUID id) {
-        return lifecycleService.confirmTransaction(userId, id);
+        return lifecycleService.confirmTransaction(userId, id).getVersion();
     }
 
     private Long cancel(UUID id, String reason) {
-        return lifecycleService.cancelTransaction(userId, id, reason);
+        return lifecycleService.cancelTransaction(userId, id, reason).getVersion();
     }
 
     private Long reverse(UUID id, String reason) {
-        return lifecycleService.reverseTransaction(userId, id, reason);
+        return lifecycleService.reverseTransaction(userId, id, reason).getVersion();
     }
 
     @Test
@@ -57,7 +57,7 @@ class TransactionLifecycleServiceTest extends FinancialIntegrationTest {
     void shouldReverseTransferOnBothAccounts() {
 
         UUID id = transactionService.registerTransfer(
-                userId, bank, cash, new BigDecimal("400"), DATE, null);
+                userId, bank, cash, new BigDecimal("400"), DATE, null).transaction().getId();
         reverse(id, "Wrong account");
 
         Transaction transaction = load(id);

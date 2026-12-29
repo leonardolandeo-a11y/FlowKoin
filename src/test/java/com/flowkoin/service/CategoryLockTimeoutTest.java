@@ -34,7 +34,7 @@ class CategoryLockTimeoutTest extends FinancialIntegrationTest {
         assertGivesUp(
                 () -> transactionService.registerExpense(
                         userId, cash, expenseCategory, BigDecimal.TEN, DATE,
-                        null, TransactionStatus.CONFIRMED, null),
+                        null, TransactionStatus.CONFIRMED, null).transaction().getId(),
                 () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L));
         assertUnchanged();
     }

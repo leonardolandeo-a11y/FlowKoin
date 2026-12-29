@@ -120,7 +120,7 @@ abstract class FinancialIntegrationTest {
     UUID expense(UUID account, String amount, LocalDate date, TransactionStatus status, String key) {
         return transactionService.registerExpense(
                 userId, account, null, new BigDecimal(amount), date, "Expense", status, key
-        );
+        ).transaction().getId();
     }
 
     UUID expense(UUID account, String amount) {
@@ -130,7 +130,7 @@ abstract class FinancialIntegrationTest {
     UUID income(UUID account, String amount, LocalDate date, TransactionStatus status) {
         return transactionService.registerIncome(
                 userId, account, null, new BigDecimal(amount), date, "Income", status, null
-        );
+        ).transaction().getId();
     }
 
     UUID payBill(UUID account, String amount, String key) {

@@ -48,12 +48,25 @@ public class TransactionService {
     }
 
     // ==========================================
+    // TRANSACTION QUERIES
+    // ==========================================
+
+    public Transaction getTransaction(UUID userId, UUID transactionId) {
+
+        Objects.requireNonNull(userId, "User is required");
+        Objects.requireNonNull(transactionId, "Transaction is required");
+
+        return transactionRepository.findByIdAndUser_Id(transactionId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
+    }
+
+    // ==========================================
     // INCOME AND EXPENSE REGISTRATION
     // ==========================================
 
     // categoryId, description and idempotencyKey are optional.
     @FinancialOperation
-    public UUID registerIncome(
+    public RegisteredTransaction registerIncome(
             UUID userId,
             UUID accountId,
             UUID categoryId,
@@ -70,7 +83,7 @@ public class TransactionService {
     }
 
     @FinancialOperation
-    public UUID registerExpense(
+    public RegisteredTransaction registerExpense(
             UUID userId,
             UUID accountId,
             UUID categoryId,
@@ -86,7 +99,7 @@ public class TransactionService {
         );
     }
 
-    private UUID registerMovement(
+    private RegisteredTransaction registerMovement(
             TransactionType type,
             UUID userId,
             UUID accountId,
@@ -115,7 +128,7 @@ public class TransactionService {
         Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
         if (original.isPresent()) {
-            return original.get().getId();
+            return new RegisteredTransaction(original.get(), true);
         }
 
         Account account = lockManager
@@ -143,7 +156,7 @@ public class TransactionService {
             spendingPolicy.requireFunds(account, movementAmount, transactionDate);
         }
 
-        return idempotencyGuard.save(transaction, request).getId();
+        return new RegisteredTransaction(idempotencyGuard.save(transaction, request), false);
     }
 
     private Category findActiveCategory(UUID categoryId, UUID userId) {
@@ -161,7 +174,7 @@ public class TransactionService {
     // ==========================================
 
     @FinancialOperation
-    public UUID registerTransfer(
+    public RegisteredTransaction registerTransfer(
             UUID userId,
             UUID originAccountId,
             UUID destinationAccountId,
@@ -176,7 +189,7 @@ public class TransactionService {
     }
 
     @FinancialOperation
-    public UUID registerTransfer(
+    public RegisteredTransaction registerTransfer(
             UUID userId,
             UUID originAccountId,
             UUID destinationAccountId,
@@ -191,7 +204,7 @@ public class TransactionService {
         );
     }
 
-    private UUID transfer(
+    private RegisteredTransaction transfer(
             UUID userId,
             UUID originAccountId,
             UUID destinationAccountId,
@@ -223,7 +236,7 @@ public class TransactionService {
         Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
         if (original.isPresent()) {
-            return original.get().getId();
+            return new RegisteredTransaction(original.get(), true);
         }
 
         Map<UUID, Account> accounts = lockManager.lockAccounts(
@@ -251,7 +264,7 @@ public class TransactionService {
 
         spendingPolicy.requireFunds(origin, transferAmount, transactionDate);
 
-        return idempotencyGuard.save(transaction, request).getId();
+        return new RegisteredTransaction(idempotencyGuard.save(transaction, request), false);
     }
 
     // ==========================================
@@ -264,7 +277,7 @@ public class TransactionService {
     // A null categoryId removes the category. Requesting the current category
     // is a no-op for any expectedVersion.
     @Transactional
-    public Long changeCategory(
+    public Transaction changeCategory(
             UUID userId,
             UUID transactionId,
             UUID categoryId,
@@ -274,15 +287,14 @@ public class TransactionService {
         Objects.requireNonNull(userId, "User is required");
         Objects.requireNonNull(transactionId, "Transaction is required");
         Objects.requireNonNull(expectedVersion, "Transaction version is required");
+        lockManager.limitLockWait();
 
-        Transaction transaction = transactionRepository
-                .findByIdAndUser_Id(transactionId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
+        Transaction transaction = getTransaction(userId, transactionId);
 
         Category current = transaction.getCategory();
 
         if (Objects.equals(current == null ? null : current.getId(), categoryId)) {
-            return transaction.getVersion();
+            return transaction;
         }
 
         if (!Objects.equals(transaction.getVersion(), expectedVersion)) {
@@ -291,6 +303,6 @@ public class TransactionService {
 
         transaction.changeCategory(findActiveCategory(categoryId, userId));
 
-        return transactionRepository.saveAndFlush(transaction).getVersion();
+        return transactionRepository.saveAndFlush(transaction);
     }
 }

@@ -71,7 +71,7 @@ class AccountHistoryApiTest extends AccountHttpTest {
         String target = create(owner, "Target", "0");
         LocalDate date = LocalDate.of(2026, 12, 5);
         UUID transfer = transactionService.registerTransfer(ownerId, UUID.fromString(account),
-                UUID.fromString(target), new BigDecimal("5"), date, "Move");
+                UUID.fromString(target), new BigDecimal("5"), date, "Move").transaction().getId();
 
         JsonNode page = json(owner.get(history("startDate=2026-12-05&endDate=2026-12-06")));
         String createdAt = page.get("items").get(0).get("createdAt").asString();
@@ -156,7 +156,7 @@ class AccountHistoryApiTest extends AccountHttpTest {
 
     private UUID expense(String amount, LocalDate date) {
         return transactionService.registerExpense(ownerId, UUID.fromString(account), null,
-                new BigDecimal(amount), date, null, TransactionStatus.CONFIRMED, null);
+                new BigDecimal(amount), date, null, TransactionStatus.CONFIRMED, null).transaction().getId();
     }
 
     private String amountAt(LocalDate date) throws Exception {
