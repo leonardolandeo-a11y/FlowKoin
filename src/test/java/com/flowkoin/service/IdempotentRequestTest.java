@@ -25,6 +25,14 @@ class IdempotentRequestTest {
         assertNotEquals(fingerprint("X", "a|1:b"), fingerprint("X", "a", "b"));
     }
 
+    // Stored rows depend on it: another value would turn their retries into conflicts.
+    @Test
+    void shouldKeepStoredFormat() {
+        assertEquals("abfe9d793a067979636241b7cb80a6eae111a6274626b886e126748ba37c29ae",
+                fingerprint("EXPENSE", "00000000-0000-0000-0000-000000000001", null,
+                        "100.0000", "2026-12-05", "Lunch", "CONFIRMED"));
+    }
+
     @Test
     void shouldValidateKey() {
         assertFalse(IdempotentRequest.of(null, "X").isIdentified());
