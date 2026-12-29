@@ -5,6 +5,8 @@ import com.flowkoin.service.AccountService;
 import com.flowkoin.service.AuthenticatedUser;
 import com.flowkoin.web.AccountRequests.Creation;
 import com.flowkoin.web.AccountRequests.Details;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -24,6 +26,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /** The contract is described in docs/adr/0004-rest-api-conventions.md. */
+@Tag(name = "Accounts")
 @RestController
 @RequestMapping("/api/accounts")
 class AccountController {
@@ -39,6 +42,7 @@ class AccountController {
     // ==========================================
 
     // Not idempotent: a repeated request creates a second account.
+    @Operation(operationId = "createAccount", summary = "Create an account. Repeating it creates another one")
     @PostMapping
     ResponseEntity<AccountResponse> create(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -52,6 +56,7 @@ class AccountController {
         return ResponseEntity.created(URI.create("/api/accounts/" + created.id())).body(created);
     }
 
+    @Operation(operationId = "listAccounts", summary = "List the accounts of the user")
     @GetMapping
     ListResponse<AccountResponse> list(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -65,6 +70,7 @@ class AccountController {
         );
     }
 
+    @Operation(operationId = "getAccount", summary = "Get an account")
     @GetMapping("/{accountId}")
     AccountResponse get(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -73,6 +79,8 @@ class AccountController {
         return AccountResponse.from(accountService.getAccount(user.userId(), accountId));
     }
 
+    @Operation(operationId = "updateAccount", summary = "Change the name and institution of an account")
+    @Problems(ProblemType.STALE_VERSION)
     @PutMapping("/{accountId}")
     AccountResponse update(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -84,6 +92,8 @@ class AccountController {
         ));
     }
 
+    @Operation(operationId = "deactivateAccount", summary = "Deactivate an account")
+    @Problems({ProblemType.STALE_VERSION, ProblemType.PENDING_TRANSACTIONS})
     @PostMapping("/{accountId}/deactivate")
     AccountResponse deactivate(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -94,6 +104,8 @@ class AccountController {
                 accountService.deactivateAccount(user.userId(), accountId, body.version()));
     }
 
+    @Operation(operationId = "reactivateAccount", summary = "Reactivate an account")
+    @Problems(ProblemType.STALE_VERSION)
     @PostMapping("/{accountId}/reactivate")
     AccountResponse reactivate(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -109,6 +121,8 @@ class AccountController {
     // ==========================================
 
     // The service decides which day is today.
+    @Operation(operationId = "getAccountBalance",
+            summary = "Get the balance at the end of a day, today by default")
     @GetMapping("/{accountId}/balance")
     BalanceResponse balance(
             @AuthenticationPrincipal AuthenticatedUser user,
@@ -122,6 +136,8 @@ class AccountController {
         return BalanceResponse.from(balance);
     }
 
+    @Operation(operationId = "listAccountTransactions",
+            summary = "List the transactions of an account. `endDate` is exclusive")
     @GetMapping("/{accountId}/transactions")
     PageResponse<TransactionResponse> transactions(
             @AuthenticationPrincipal AuthenticatedUser user,

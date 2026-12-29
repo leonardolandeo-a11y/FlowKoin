@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.flowkoin.model.transaction.Transaction;
 import com.flowkoin.model.transaction.TransactionStatus;
 import com.flowkoin.model.transaction.TransactionType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,17 +18,17 @@ record TransactionResponse(
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount,
         String currency,
         LocalDate transactionDate,
-        String description,
+        @Schema(types = {"string", "null"}) String description,
         UUID accountId,
-        UUID destinationAccountId,
-        UUID categoryId,
+        @Schema(types = {"string", "null"}) UUID destinationAccountId,
+        @Schema(types = {"string", "null"}) UUID categoryId,
         Instant createdAt,
         Long version,
-        Instant confirmedAt,
-        Instant cancelledAt,
-        String cancellationReason,
-        Instant reversedAt,
-        String reversalReason
+        @Schema(types = {"string", "null"}) Instant confirmedAt,
+        @Schema(types = {"string", "null"}) Instant cancelledAt,
+        @Schema(types = {"string", "null"}) String cancellationReason,
+        @Schema(types = {"string", "null"}) Instant reversedAt,
+        @Schema(types = {"string", "null"}) String reversalReason
 ) {
     // Accounts and category are lazy and the session is closed: only their IDs
     // can be read here. A name would need a join in the query.

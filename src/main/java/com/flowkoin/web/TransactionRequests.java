@@ -2,6 +2,7 @@ package com.flowkoin.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.flowkoin.model.transaction.TransactionStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -33,31 +34,35 @@ final class TransactionRequests {
         }
     }
 
+    @Schema(name = "TransactionRegistration")
     record Movement(
             @NotNull MovementType type,
             @NotNull UUID accountId,
-            UUID categoryId,
+            @Schema(types = {"string", "null"}) UUID categoryId,
             @NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal amount,
             @NotNull @CalendarDate LocalDate transactionDate,
             @Size(max = 500) @Pattern(regexp = STORABLE, message = "contains an invalid character")
-            String description,
+            @Schema(types = {"string", "null"}) String description,
             @NotNull InitialStatus status
     ) {}
 
+    @Schema(name = "TransferRegistration")
     record Transfer(
             @NotNull UUID accountId,
             @NotNull UUID destinationAccountId,
             @NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal amount,
             @NotNull @CalendarDate LocalDate transactionDate,
             @Size(max = 500) @Pattern(regexp = STORABLE, message = "contains an invalid character")
-            String description
+            @Schema(types = {"string", "null"}) String description
     ) {}
 
+    @Schema(name = "TransactionClosing")
     record Closing(@NotBlank @Size(max = 500) String reason) {}
 
     // The category must be sent, even as null: forgetting it would remove it.
+    @Schema(name = "TransactionCategorization")
     record Categorization(
-            @JsonProperty(required = true) UUID categoryId,
+            @JsonProperty(required = true) @Schema(types = {"string", "null"}) UUID categoryId,
             @NotNull @Min(0) Long version
     ) {}
 }

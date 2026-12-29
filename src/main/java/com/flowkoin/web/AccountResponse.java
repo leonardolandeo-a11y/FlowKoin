@@ -3,6 +3,7 @@ package com.flowkoin.web;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.account.AccountType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -12,7 +13,7 @@ record AccountResponse(
         UUID id,
         String name,
         AccountType type,
-        String institution,
+        @Schema(types = {"string", "null"}) String institution,
         String currency,
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal openingBalance,
         boolean active,
