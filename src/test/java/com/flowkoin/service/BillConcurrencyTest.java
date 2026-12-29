@@ -16,15 +16,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class BillConcurrencyTest extends FinancialIntegrationTest {
 
     private Long changeTotal(String total) {
-        return billService.changeTotalAmount(userId, bill, new BigDecimal(total), 0L);
+        return billService.changeTotalAmount(userId, bill, new BigDecimal(total), 0L).getVersion();
     }
 
     private Long cancel() {
-        return billService.cancelBill(userId, bill, "Mistake", 0L);
+        return billService.cancelBill(userId, bill, "Mistake", 0L).getVersion();
     }
 
     private Long rename(String name) {
-        return billService.updateDetails(userId, bill, name, null, DATE, 0L);
+        return billService.updateDetails(userId, bill, name, null, DATE, 0L).getVersion();
     }
 
     private boolean isCancelled() {

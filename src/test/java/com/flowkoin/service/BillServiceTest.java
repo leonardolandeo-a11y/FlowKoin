@@ -4,8 +4,10 @@ import com.flowkoin.exception.BillOverpaymentException;
 import com.flowkoin.exception.TotalBelowPaidException;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.billing.BillPayment;
+import com.flowkoin.repository.BillPaymentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -23,20 +25,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class BillServiceTest extends FinancialIntegrationTest {
 
     private Long changeTotal(String total, Long version) {
-        return billService.changeTotalAmount(userId, bill, new BigDecimal(total), version);
+        return billService.changeTotalAmount(userId, bill, new BigDecimal(total), version).getVersion();
     }
 
+    @Autowired
+    private BillPaymentRepository payments;
+
+    @Autowired
+    private FinancialLockManager locks;
+
     private Long cancel(String reason, Long version) {
-        return billService.cancelBill(userId, bill, reason, version);
+        return billService.cancelBill(userId, bill, reason, version).getVersion();
     }
 
     private UUID create(String total, String currency, LocalDate dueDate) {
-        return billService.createBill(userId, " Rent ", null, new BigDecimal(total), currency, dueDate);
+        return billService.createBill(userId, " Rent ", null, new BigDecimal(total), currency, dueDate).getId();
     }
 
     private BillService on(LocalDate day) {
         ZoneId lima = ZoneId.of("America/Lima");
-        return new BillService(billRepository, null, userRepository, null,
+        return new BillService(billRepository, payments, userRepository, locks,
                 Clock.fixed(day.atTime(21, 0).atZone(lima).toInstant(), lima));
     }
 
@@ -156,7 +164,7 @@ class BillServiceTest extends FinancialIntegrationTest {
     @Test
     void shouldUpdateDetails() {
 
-        Long version = billService.updateDetails(userId, bill, "Rent", "March", DATE.plusDays(3), 0L);
+        Long version = billService.updateDetails(userId, bill, "Rent", "March", DATE.plusDays(3), 0L).getVersion();
 
         Bill updated = billService.getBill(userId, bill);
         assertEquals("Rent", updated.getName());

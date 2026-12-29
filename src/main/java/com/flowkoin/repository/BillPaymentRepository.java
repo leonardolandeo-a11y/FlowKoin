@@ -33,12 +33,22 @@ public interface BillPaymentRepository
             UUID userId
     );
 
+    // The bill is part of the condition: another bill of the user gives nothing.
+    @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = "transaction")
+    Optional<BillPayment> findByIdAndBill_IdAndUser_Id(
+            UUID id,
+            UUID billId,
+            UUID userId
+    );
+
 
     // ==========================================
     // TRANSACTION ASSOCIATION
     // ==========================================
 
     @Transactional(readOnly = true)
+    @EntityGraph(attributePaths = "transaction")
     Optional<BillPayment> findByTransaction_IdAndUser_Id(
             UUID transactionId,
             UUID userId

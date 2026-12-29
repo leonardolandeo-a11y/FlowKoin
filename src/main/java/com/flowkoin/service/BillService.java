@@ -53,7 +53,7 @@ public class BillService {
 
     // description and dueDate are optional.
     @Transactional
-    public UUID createBill(
+    public Bill createBill(
             UUID userId,
             String name,
             String description,
@@ -62,11 +62,12 @@ public class BillService {
             LocalDate dueDate
     ) {
 
+        lockManager.limitLockWait();
         User user = ServiceRequests.activeUser(userRepository, userId);
 
         return billRepository.saveAndFlush(
-                new Bill(user, name, description, totalAmount, currency, dueDate)
-        ).getId();
+                new Bill(user, name, description, totalAmount, currency, dueDate, clock.instant())
+        );
     }
 
     // ==========================================
@@ -81,7 +82,9 @@ public class BillService {
                 .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
     }
 
-    // Includes cancelled bills.
+    // Includes cancelled bills. The snapshot keeps the page consistent with its
+    // total, here and in the other lists.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Bill> listBills(UUID userId, int page, int size) {
         Objects.requireNonNull(userId, "User is required");
         return billRepository.findAllByUser_IdOrderByCreatedAtDescIdAsc(
@@ -90,6 +93,7 @@ public class BillService {
     }
 
     // Due before today and still owed, oldest first.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Bill> listOverdueBills(UUID userId, int page, int size) {
         Objects.requireNonNull(userId, "User is required");
         return billRepository.findOverdueBills(
@@ -97,7 +101,6 @@ public class BillService {
         );
     }
 
-    // The snapshot keeps the page consistent with its total.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<BillPayment> getPaymentHistory(UUID userId, UUID billId, int page, int size) {
 
@@ -109,16 +112,43 @@ public class BillService {
         return billPaymentRepository.findPaymentHistory(userId, billId, request);
     }
 
+    // A payment of another bill is missing here, even if the user owns both.
+    public BillPayment getPayment(UUID userId, UUID billId, UUID paymentId) {
+
+        requireIdentifiers(userId, billId);
+        Objects.requireNonNull(paymentId, "Payment is required");
+
+        return billPaymentRepository.findByIdAndBill_IdAndUser_Id(paymentId, billId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+    }
+
     // ==========================================
     // AMOUNTS
     // ==========================================
+
+    // Both in one snapshot and for the same day, so they always fit together.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public BillAmounts getAmounts(UUID userId, UUID billId) {
+
+        Bill bill = getBill(userId, billId);
+        LocalDate today = LocalDate.now(clock);
+
+        return new BillAmounts(
+                bill.getId(), today, bill.getCurrency(), bill.getTotalAmount(),
+                findOutstandingAmount(userId, billId, today), payableAmount(bill, userId)
+        );
+    }
 
     // What is owed today: payments dated in the future do not count yet.
     public BigDecimal getOutstandingAmount(UUID userId, UUID billId) {
 
         requireIdentifiers(userId, billId);
 
-        return billRepository.findOutstandingAmount(userId, billId, LocalDate.now(clock))
+        return findOutstandingAmount(userId, billId, LocalDate.now(clock));
+    }
+
+    private BigDecimal findOutstandingAmount(UUID userId, UUID billId, LocalDate date) {
+        return billRepository.findOutstandingAmount(userId, billId, date)
                 .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
     }
 
@@ -127,11 +157,13 @@ public class BillService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BigDecimal getPayableAmount(UUID userId, UUID billId) {
 
-        Bill bill = getBill(userId, billId);
+        return payableAmount(getBill(userId, billId), userId);
+    }
 
+    private BigDecimal payableAmount(Bill bill, UUID userId) {
         return bill.isCancelled()
                 ? BigDecimal.ZERO
-                : bill.getTotalAmount().subtract(findPaidAmount(userId, billId));
+                : bill.getTotalAmount().subtract(findPaidAmount(userId, bill.getId()));
     }
 
     private BigDecimal findPaidAmount(UUID userId, UUID billId) {
@@ -145,7 +177,7 @@ public class BillService {
 
     // Replaces all three values; a null description or dueDate clears it.
     @Transactional
-    public Long updateDetails(
+    public Bill updateDetails(
             UUID userId,
             UUID billId,
             String name,
@@ -155,12 +187,13 @@ public class BillService {
     ) {
 
         Objects.requireNonNull(expectedVersion, "Bill version is required");
+        lockManager.limitLockWait();
 
         Bill bill = getBill(userId, billId);
         requireVersion(bill, expectedVersion);
         bill.updateDetails(name, description, dueDate);
 
-        return billRepository.saveAndFlush(bill).getVersion();
+        return billRepository.saveAndFlush(bill);
     }
 
     // ==========================================
@@ -173,7 +206,7 @@ public class BillService {
     //
     // Requesting the current total is a no-op for any expectedVersion.
     @FinancialOperation
-    public Long changeTotalAmount(
+    public Bill changeTotalAmount(
             UUID userId,
             UUID billId,
             BigDecimal totalAmount,
@@ -186,7 +219,7 @@ public class BillService {
         bill.requireActive();
 
         if (bill.getTotalAmount().compareTo(newTotal) == 0) {
-            return bill.getVersion();
+            return bill;
         }
 
         requireVersion(bill, expectedVersion);
@@ -199,13 +232,13 @@ public class BillService {
 
         bill.changeTotalAmount(newTotal);
 
-        return billRepository.saveAndFlush(bill).getVersion();
+        return billRepository.saveAndFlush(bill);
     }
 
     // Final, and only for bills without confirmed payments: reverse those first.
     // Repeating it with the same reason is a no-op for any expectedVersion.
     @FinancialOperation
-    public Long cancelBill(
+    public Bill cancelBill(
             UUID userId,
             UUID billId,
             String reason,
@@ -223,7 +256,7 @@ public class BillService {
                 );
             }
 
-            return bill.getVersion();
+            return bill;
         }
 
         requireVersion(bill, expectedVersion);
@@ -234,7 +267,7 @@ public class BillService {
 
         bill.cancel(clock.instant(), cancellationReason);
 
-        return billRepository.saveAndFlush(bill).getVersion();
+        return billRepository.saveAndFlush(bill);
     }
 
     private Bill lockBill(UUID userId, UUID billId, Long expectedVersion) {

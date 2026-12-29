@@ -29,6 +29,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -141,7 +142,8 @@ class BillPaymentConcurrencyTest {
                             null,
                             new BigDecimal("1000"),
                             "PEN",
-                            PAYMENT_DATE.plusDays(10)
+                            PAYMENT_DATE.plusDays(10),
+                            Instant.now()
                     )
             );
 
@@ -216,7 +218,7 @@ class BillPaymentConcurrencyTest {
                 accountId,
                 new BigDecimal(amount),
                 date
-        );
+        ).payment().getId();
     }
 
     private void assertPaidAmount(String expected) {

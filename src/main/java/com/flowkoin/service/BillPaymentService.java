@@ -46,7 +46,7 @@ public class BillPaymentService {
     // ==========================================
 
     @FinancialOperation
-    public UUID registerPayment(
+    public RegisteredPayment registerPayment(
             UUID userId,
             UUID billId,
             UUID accountId,
@@ -56,9 +56,9 @@ public class BillPaymentService {
         return pay(userId, billId, accountId, amount, paymentDate, null);
     }
 
-    // Returns the payment ID; a retry returns the original payment.
+    // A retry returns the original payment.
     @FinancialOperation
-    public UUID registerPayment(
+    public RegisteredPayment registerPayment(
             UUID userId,
             UUID billId,
             UUID accountId,
@@ -69,7 +69,7 @@ public class BillPaymentService {
         return pay(userId, billId, accountId, amount, paymentDate, idempotencyKey);
     }
 
-    private UUID pay(
+    private RegisteredPayment pay(
             UUID userId,
             UUID billId,
             UUID accountId,
@@ -95,10 +95,11 @@ public class BillPaymentService {
         Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
         if (original.isPresent()) {
-            return billPaymentRepository
-                    .findByTransaction_IdAndUser_Id(original.get().getId(), userId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Payment not found"))
-                    .getId();
+            return new RegisteredPayment(
+                    billPaymentRepository
+                            .findByTransaction_IdAndUser_Id(original.get().getId(), userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Payment not found")),
+                    true);
         }
 
         Account account = lockManager
@@ -133,8 +134,7 @@ public class BillPaymentService {
                 request
         );
 
-        return billPaymentRepository
-                .saveAndFlush(new BillPayment(bill, transaction))
-                .getId();
+        return new RegisteredPayment(
+                billPaymentRepository.saveAndFlush(new BillPayment(bill, transaction)), false);
     }
 }

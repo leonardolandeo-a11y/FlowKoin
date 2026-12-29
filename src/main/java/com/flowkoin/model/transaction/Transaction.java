@@ -14,7 +14,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -63,7 +62,7 @@ public class Transaction {
     private LocalDate transactionDate;
 
     @Column(name = "created_at",nullable = false, updatable = false)
-    private Instant createdAt = stored(Instant.now());
+    private Instant createdAt = DomainValidation.timestamp(Instant.now());
 
     @Column(nullable = false, length = 3, updatable = false)
     private String currency;
@@ -311,7 +310,7 @@ public class Transaction {
     public void confirm(Instant confirmedAt){
         requireTransitionTo(TransactionStatus.CONFIRMED);
 
-        this.confirmedAt = stored(confirmedAt);
+        this.confirmedAt = DomainValidation.timestamp(confirmedAt);
         this.status = TransactionStatus.CONFIRMED;
     }
 
@@ -319,7 +318,7 @@ public class Transaction {
         requireTransitionTo(TransactionStatus.CANCELLED);
 
         this.cancellationReason = transitionReason(reason);
-        this.cancelledAt = stored(cancelledAt);
+        this.cancelledAt = DomainValidation.timestamp(cancelledAt);
         this.status = TransactionStatus.CANCELLED;
     }
 
@@ -328,13 +327,8 @@ public class Transaction {
         requireTransitionTo(TransactionStatus.REVERSED);
 
         this.reversalReason = transitionReason(reason);
-        this.reversedAt = stored(reversedAt);
+        this.reversedAt = DomainValidation.timestamp(reversedAt);
         this.status = TransactionStatus.REVERSED;
-    }
-
-    // PostgreSQL keeps microseconds; without this the stored value would differ.
-    private static Instant stored(Instant time){
-        return time.truncatedTo(ChronoUnit.MICROS);
     }
 
     public static String transitionReason(String reason){
