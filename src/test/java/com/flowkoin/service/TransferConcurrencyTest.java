@@ -231,7 +231,7 @@ class TransferConcurrencyTest {
                         accountId,
                         TRANSFER_DATE
                 )
-                .orElseThrow();
+                .orElseThrow().getAmount();
     }
 
     private void assertMoneyEquals(

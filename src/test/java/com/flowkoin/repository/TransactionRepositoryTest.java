@@ -553,7 +553,7 @@ class TransactionRepositoryTest {
                         bcp.getId(),
                         AS_OF_DATE
                 )
-                .orElseThrow();
+                .orElseThrow().getAmount();
 
         assertMoneyEquals("1120", balance);
     }
@@ -567,7 +567,7 @@ class TransactionRepositoryTest {
                         yape.getId(),
                         AS_OF_DATE
                 )
-                .orElseThrow();
+                .orElseThrow().getAmount();
 
         assertMoneyEquals("300", balance);
     }
@@ -581,7 +581,7 @@ class TransactionRepositoryTest {
                         emptyAccount.getId(),
                         AS_OF_DATE
                 )
-                .orElseThrow();
+                .orElseThrow().getAmount();
 
         assertMoneyEquals("70", balance);
     }
@@ -595,7 +595,7 @@ class TransactionRepositoryTest {
                         dollarAccount.getId(),
                         AS_OF_DATE
                 )
-                .orElseThrow();
+                .orElseThrow().getAmount();
 
         assertMoneyEquals("80", balance);
     }

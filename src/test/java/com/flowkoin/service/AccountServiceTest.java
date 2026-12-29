@@ -71,7 +71,7 @@ class AccountServiceTest extends FinancialIntegrationTest {
         assertEquals("Savings", account.getName());
         assertEquals("USD", account.getCurrency());
         assertTrue(account.isActive());
-        assertMoney("150.25", accountService.getCurrentBalance(userId, id));
+        assertMoney("150.25", accountService.getCurrentBalance(userId, id).amount());
     }
 
     @Test
@@ -113,8 +113,8 @@ class AccountServiceTest extends FinancialIntegrationTest {
                     () -> accountService.updateDetails(userId, id, "x", null, 0L),
                     () -> accountService.deactivateAccount(userId, id, 0L),
                     () -> accountService.reactivateAccount(userId, id, 0L),
-                    () -> accountService.getCurrentBalance(userId, id),
-                    () -> accountService.getBalanceAt(userId, id, DATE),
+                    () -> accountService.getCurrentBalance(userId, id).amount(),
+                    () -> accountService.getBalanceAt(userId, id, DATE).amount(),
                     () -> accountService.getTransactionHistory(userId, id, DATE, end, 0, 10)
             )) {
                 assertEquals("Account not found",
@@ -222,7 +222,7 @@ class AccountServiceTest extends FinancialIntegrationTest {
 
         lifecycleService.reverseTransaction(userId, expense, "Mistake");
         lifecycleService.reverseTransaction(userId, transactionOf(payment), "Bounced");
-        assertMoney("1000", accountService.getCurrentBalance(userId, cash));
+        assertMoney("1000", accountService.getCurrentBalance(userId, cash).amount());
         assertFalse(accountService.getAccount(userId, cash).isActive());
     }
 
@@ -238,8 +238,8 @@ class AccountServiceTest extends FinancialIntegrationTest {
         lifecycleService.cancelTransaction(userId, income(cash, "80", DATE, PENDING), "x");
         transactionService.registerTransfer(userId, cash, bank, new BigDecimal("300.75"), DATE, null);
 
-        assertMoney("1199.25", accountService.getBalanceAt(userId, cash, DATE));
-        assertMoney("1300.75", accountService.getBalanceAt(userId, bank, DATE));
+        assertMoney("1199.25", accountService.getBalanceAt(userId, cash, DATE).amount());
+        assertMoney("1300.75", accountService.getBalanceAt(userId, bank, DATE).amount());
     }
 
     @Test
@@ -247,10 +247,10 @@ class AccountServiceTest extends FinancialIntegrationTest {
 
         UUID id = expense(cash, "400");
         LocalDate later = DATE.plusDays(1);
-        assertMoney("600", accountService.getBalanceAt(userId, cash, later));
+        assertMoney("600", accountService.getBalanceAt(userId, cash, later).amount());
 
         lifecycleService.reverseTransaction(userId, id, "Mistake");
-        assertMoney("1000", accountService.getBalanceAt(userId, cash, later));
+        assertMoney("1000", accountService.getBalanceAt(userId, cash, later).amount());
     }
 
     @Test
@@ -259,8 +259,8 @@ class AccountServiceTest extends FinancialIntegrationTest {
         expense(cash, "100", LocalDate.of(2020, 1, 10), CONFIRMED, null);
 
         // Both dates precede the creation of the account.
-        assertMoney("1000", accountService.getBalanceAt(userId, cash, LocalDate.of(2020, 1, 9)));
-        assertMoney("900", accountService.getBalanceAt(userId, cash, LocalDate.of(2020, 1, 10)));
+        assertMoney("1000", accountService.getBalanceAt(userId, cash, LocalDate.of(2020, 1, 9)).amount());
+        assertMoney("900", accountService.getBalanceAt(userId, cash, LocalDate.of(2020, 1, 10)).amount());
     }
 
     @Test
@@ -270,12 +270,12 @@ class AccountServiceTest extends FinancialIntegrationTest {
         income(cash, "500", TODAY.plusDays(1), CONFIRMED);
 
         AccountService evening = at(EVENING);
-        assertMoney("1010", evening.getCurrentBalance(userId, cash));
+        assertMoney("1010", evening.getCurrentBalance(userId, cash).amount());
         assertThrows(IllegalArgumentException.class,
-                () -> evening.getBalanceAt(userId, cash, TODAY.plusDays(1)));
+                () -> evening.getBalanceAt(userId, cash, TODAY.plusDays(1)).amount());
 
         // Three hours later it is the 11th in Lima.
-        assertMoney("1510", at(EVENING.plusSeconds(3 * 3600)).getCurrentBalance(userId, cash));
+        assertMoney("1510", at(EVENING.plusSeconds(3 * 3600)).getCurrentBalance(userId, cash).amount());
         assertEquals(ZoneId.of("America/Lima"), clock.getZone());
     }
 

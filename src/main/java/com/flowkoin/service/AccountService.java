@@ -209,13 +209,13 @@ public class AccountService {
     // BALANCES
     // ==========================================
 
-    public BigDecimal getCurrentBalance(UUID userId, UUID accountId) {
+    public AccountBalance getCurrentBalance(UUID userId, UUID accountId) {
         return getBalanceAt(userId, accountId, LocalDate.now(clock));
     }
 
     // End-of-day balance. The opening balance precedes every recorded
     // transaction, so it also applies to dates before the account was created.
-    public BigDecimal getBalanceAt(UUID userId, UUID accountId, LocalDate date) {
+    public AccountBalance getBalanceAt(UUID userId, UUID accountId, LocalDate date) {
 
         Objects.requireNonNull(userId, "User is required");
         Objects.requireNonNull(accountId, "Account is required");
@@ -226,6 +226,8 @@ public class AccountService {
         }
 
         return transactionRepository.findConfirmedAccountBalance(userId, accountId, date)
+                .map(balance -> new AccountBalance(
+                        accountId, date, balance.getAmount(), balance.getCurrency()))
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
     }
 

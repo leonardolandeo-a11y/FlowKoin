@@ -1,11 +1,14 @@
 package com.flowkoin.web;
 
+import com.flowkoin.service.AccountBalance;
 import com.flowkoin.service.AccountService;
 import com.flowkoin.service.AuthenticatedUser;
 import com.flowkoin.web.AccountRequests.Activation;
 import com.flowkoin.web.AccountRequests.Creation;
 import com.flowkoin.web.AccountRequests.Details;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /** The contract is described in docs/adr/0004-rest-api-conventions.md. */
@@ -99,5 +103,42 @@ class AccountController {
     ) {
         return AccountResponse.from(
                 accountService.reactivateAccount(user.userId(), accountId, body.version()));
+    }
+
+    // ==========================================
+    // BALANCE AND HISTORY
+    // ==========================================
+
+    // The service decides which day is today.
+    @GetMapping("/{accountId}/balance")
+    BalanceResponse balance(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID accountId,
+            @RequestParam(required = false) @CalendarDate LocalDate date
+    ) {
+        AccountBalance balance = date == null
+                ? accountService.getCurrentBalance(user.userId(), accountId)
+                : accountService.getBalanceAt(user.userId(), accountId, date);
+
+        return BalanceResponse.from(balance);
+    }
+
+    @GetMapping("/{accountId}/transactions")
+    PageResponse<TransactionResponse> transactions(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID accountId,
+            @RequestParam @CalendarDate LocalDate startDate,
+            @RequestParam @CalendarDate LocalDate endDate,
+            @RequestParam(defaultValue = "0")
+            @Min(0) @Max(PageResponse.MAX_PAGE) int page,
+            @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE)
+            @Min(1) @Max(PageResponse.MAX_SIZE) int size
+    ) {
+        return PageResponse.of(
+                accountService.getTransactionHistory(
+                        user.userId(), accountId, startDate, endDate, page, size
+                ),
+                TransactionResponse::from
+        );
     }
 }
