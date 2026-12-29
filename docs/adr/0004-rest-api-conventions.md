@@ -43,7 +43,9 @@ digits before sending it. More than 4 decimals or 15 integer digits is an error;
 ### 3. Strict JSON
 
 Unknown fields, numbers for enums and fractional versions are rejected in every endpoint, including authentication.
-Ignoring them would hide typing errors and make it look as if a `userId` had been accepted.
+Dates are read in one place (`IsoDateReader`), for bodies and parameters. *Rejected:* the defaults, which read numbers
+as days since 1970, accept arrays and take an empty parameter as a missing one. Ignoring unknown fields would hide
+typing errors and make it look as if a `userId` had been accepted.
 
 ### 4. Concurrency
 
@@ -68,7 +70,8 @@ Ignoring them would hide typing errors and make it look as if a `userId` had bee
 - A complete collection is `{"items": []}`; a page adds `page`, `size`, `totalElements` and `totalPages`.
   *Rejected:* a bare array, which cannot be extended, and Spring's `Page`, whose JSON is not a stable contract.
 - `size` is at most 100 and `page` at most 10,000. *Rejected for now:* cursors, which need other queries.
-- `startDate` is inclusive and `endDate` exclusive, as in the services. Dates are ISO, between the years 1900 and 2100.
+- `startDate` is inclusive and `endDate` exclusive, as in the services. Dates are the text `yyyy-MM-dd`, between the
+  years 1900 and 2100.
 - "Today" is decided by the services with the injected `Clock` and `flowkoin.time-zone`, and the balance states its
   date.
 
@@ -82,14 +85,17 @@ RFC 9457 problem details:
 | 401, 403 | No valid session; missing or wrong CSRF token |
 | 404 | The resource does not exist **or belongs to another user**; both answers are identical |
 | 409 | Conflict with the current state |
+| 422 | An idempotency key reused for a different request; see [ADR 0006](0006-transaction-api.md) |
 | 413, 429 | Body too large; too many attempts |
 | 500 | Unexpected. The cause is only logged |
 | 503 | Lock timeout, or hashing at capacity. Rolled back; retry after `Retry-After` |
 
-- `type` is set only when the status is not enough: `urn:flowkoin:problem:stale-version` (reload) and
-  `urn:flowkoin:problem:pending-transactions` (resolve them first).
+- `type` is set only when the status is not enough: `urn:flowkoin:problem:stale-version` (reload),
+  `urn:flowkoin:problem:pending-transactions` (resolve them first), and those that later records add.
 - `ResourceNotFoundException` and `InvalidRequestException` extend the JDK exceptions used before. Only the subtypes
   expose their message. Mapping `NoSuchElementException` itself would report bugs as 404.
+- For the same reason any other `IllegalArgumentException` or `IllegalStateException` is a 500 since ADR 0006. Until
+  then the first was a generic 400, which hid bugs as mistakes of the client.
 
 ### 7. Mapping
 
@@ -110,6 +116,6 @@ before any client needs it. Reconsider it, without its UI, with the first fronte
 - A list with balances needs one request per account.
 - History can only be filtered by date, and rows added between two requests can shift its pages.
 - The limit applies to each lock wait, not to the whole request. Category edits set it since
-  [ADR 0005](0005-category-api.md). Edits of bills and transaction categories do not yet; they must before they are
-  exposed.
+  [ADR 0005](0005-category-api.md). Changing the category of a transaction does since
+  [ADR 0006](0006-transaction-api.md). Edits of bills do not yet; they must before they are exposed.
 - `urn:flowkoin` is not a registered namespace. Use a URL if the project gets a domain.
