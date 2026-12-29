@@ -18,7 +18,7 @@ import java.util.UUID;
 final class TransactionRequests {
 
     // PostgreSQL text cannot hold a null character.
-    private static final String STORABLE = "[^\\x00]*";
+    static final String STORABLE = "[^\\x00]*";
 
     private TransactionRequests() {}
 
