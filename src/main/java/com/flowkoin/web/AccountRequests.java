@@ -29,6 +29,4 @@ final class AccountRequests {
             @JsonProperty(required = true) @Size(max = 100) String institution,
             @NotNull @Min(0) Long version
     ) {}
-
-    record Activation(@NotNull @Min(0) Long version) {}
 }

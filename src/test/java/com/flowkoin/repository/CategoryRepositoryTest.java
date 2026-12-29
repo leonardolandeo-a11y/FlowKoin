@@ -253,9 +253,7 @@ class CategoryRepositoryTest {
     void shouldFindAllCategoriesBelongingToUser() {
 
         List<Category> categories = categoryRepository
-                .findAllByUser_IdOrderByNameAscTypeAsc(
-                        userA.getId()
-                );
+                .findAllForUser(userA.getId(), null, true);
 
         assertEquals(
                 List.of(
@@ -274,16 +272,10 @@ class CategoryRepositoryTest {
     void shouldFindActiveCategoriesByType() {
 
         List<Category> expenses = categoryRepository
-                .findAllByUser_IdAndTypeAndActiveTrueOrderByNameAsc(
-                        userA.getId(),
-                        CategoryType.EXPENSE
-                );
+                .findAllForUser(userA.getId(), CategoryType.EXPENSE, false);
 
         List<Category> incomes = categoryRepository
-                .findAllByUser_IdAndTypeAndActiveTrueOrderByNameAsc(
-                        userA.getId(),
-                        CategoryType.INCOME
-                );
+                .findAllForUser(userA.getId(), CategoryType.INCOME, false);
 
         assertEquals(
                 List.of(
@@ -310,17 +302,12 @@ class CategoryRepositoryTest {
 
         assertTrue(
                 categoryRepository
-                        .findAllByUser_IdOrderByNameAscTypeAsc(
-                                user.getId()
-                        ).isEmpty()
+                        .findAllForUser(user.getId(), null, true).isEmpty()
         );
 
         assertTrue(
                 categoryRepository
-                        .findAllByUser_IdAndTypeAndActiveTrueOrderByNameAsc(
-                                user.getId(),
-                                CategoryType.EXPENSE
-                        ).isEmpty()
+                        .findAllForUser(user.getId(), CategoryType.EXPENSE, false).isEmpty()
         );
     }
 

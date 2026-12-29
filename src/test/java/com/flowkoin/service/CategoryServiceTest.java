@@ -61,7 +61,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
         jdbcTemplate.update("UPDATE users SET active = FALSE WHERE id = ?", userId);
         assertThrows(IllegalStateException.class, () -> create("Food", EXPENSE));
-        assertEquals(2, categoryService.listCategories(userId).size());
+        assertEquals(2, categoryService.listCategories(userId, null, true).size());
     }
 
     @Test
@@ -88,9 +88,9 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
         // The fixtures are named EXPENSE and INCOME.
         assertEquals(List.of("EXPENSE", "Food", "INCOME", "Travel"),
-                categoryService.listCategories(userId).stream().map(Category::getName).toList());
+                categoryService.listCategories(userId, null, true).stream().map(Category::getName).toList());
         assertEquals(List.of(expenseCategory, food),
-                categoryService.listActiveCategories(userId, EXPENSE).stream().map(Category::getId).toList());
+                categoryService.listCategories(userId, EXPENSE, false).stream().map(Category::getId).toList());
     }
 
     @Test
@@ -193,7 +193,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
     void shouldCreateNameOnceConcurrently() throws Exception {
         assertInstanceOf(DuplicateCategoryException.class,
                 race(() -> create("Food", EXPENSE), () -> create("food", EXPENSE)));
-        assertEquals(3, categoryService.listCategories(userId).size());
+        assertEquals(3, categoryService.listCategories(userId, null, true).size());
     }
 
     @Test

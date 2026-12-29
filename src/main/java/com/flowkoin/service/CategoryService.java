@@ -72,15 +72,10 @@ public class CategoryService {
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
-    public List<Category> listCategories(UUID userId) {
+    /** A null type includes both. */
+    public List<Category> listCategories(UUID userId, CategoryType type, boolean includeInactive) {
         Objects.requireNonNull(userId, "User is required");
-        return categoryRepository.findAllByUser_IdOrderByNameAscTypeAsc(userId);
-    }
-
-    public List<Category> listActiveCategories(UUID userId, CategoryType type) {
-        Objects.requireNonNull(userId, "User is required");
-        Objects.requireNonNull(type, "Category type is required");
-        return categoryRepository.findAllByUser_IdAndTypeAndActiveTrueOrderByNameAsc(userId, type);
+        return categoryRepository.findAllForUser(userId, type, includeInactive);
     }
 
     // ==========================================

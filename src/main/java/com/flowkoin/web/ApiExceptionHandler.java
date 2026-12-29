@@ -1,5 +1,6 @@
 package com.flowkoin.web;
 
+import com.flowkoin.exception.DuplicateCategoryException;
 import com.flowkoin.exception.DuplicateEmailException;
 import com.flowkoin.exception.HashingCapacityExceededException;
 import com.flowkoin.exception.InvalidCredentialsException;
@@ -85,6 +86,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ProblemDetail handle(PendingTransactionsException exception) {
         return problem(HttpStatus.CONFLICT, "pending-transactions", exception.getMessage());
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(DuplicateCategoryException exception) {
+        return problem(HttpStatus.CONFLICT, "duplicate-category", exception.getMessage());
     }
 
     @ExceptionHandler
