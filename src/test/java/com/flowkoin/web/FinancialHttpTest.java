@@ -1,6 +1,8 @@
 package com.flowkoin.web;
 
 import com.flowkoin.service.AccountService;
+import com.flowkoin.service.BillPaymentService;
+import com.flowkoin.service.BillService;
 import com.flowkoin.service.CategoryService;
 import com.flowkoin.service.TransactionLifecycleService;
 import com.flowkoin.service.TransactionService;
@@ -53,6 +55,12 @@ abstract class FinancialHttpTest extends AuthenticationHttpTest {
 
     @MockitoSpyBean
     TransactionLifecycleService lifecycleService;
+
+    @MockitoSpyBean
+    BillService billService;
+
+    @MockitoSpyBean
+    BillPaymentService billPaymentService;
 
     @Autowired
     JsonMapper jsonMapper;

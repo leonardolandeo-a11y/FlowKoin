@@ -5,6 +5,8 @@ import com.flowkoin.exception.InvalidRequestException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Currency;
 import java.util.Objects;
 
@@ -62,5 +64,10 @@ public final class DomainValidation {
         } catch (IllegalArgumentException exception) {
             throw new InvalidRequestException("Unknown currency");
         }
+    }
+
+    // PostgreSQL keeps microseconds; without this the stored value would differ.
+    public static Instant timestamp(Instant time) {
+        return time.truncatedTo(ChronoUnit.MICROS);
     }
 }

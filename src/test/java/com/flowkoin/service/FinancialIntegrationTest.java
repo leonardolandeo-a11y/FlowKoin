@@ -21,6 +21,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -81,7 +82,7 @@ abstract class FinancialIntegrationTest {
         foreignAccount = createAccount(otherUser, AccountType.BANK, "1000");
 
         bill = billRepository.saveAndFlush(
-                new Bill(user, "University", null, new BigDecimal("500"), "PEN", DATE)
+                new Bill(user, "University", null, new BigDecimal("500"), "PEN", DATE, Instant.now())
         ).getId();
 
         expenseCategory = createCategory(user, CategoryType.EXPENSE);
@@ -134,7 +135,7 @@ abstract class FinancialIntegrationTest {
     }
 
     UUID payBill(UUID account, String amount, String key) {
-        return billPaymentService.registerPayment(userId, bill, account, new BigDecimal(amount), DATE, key);
+        return billPaymentService.registerPayment(userId, bill, account, new BigDecimal(amount), DATE, key).payment().getId();
     }
 
     UUID transactionOf(UUID paymentId) {

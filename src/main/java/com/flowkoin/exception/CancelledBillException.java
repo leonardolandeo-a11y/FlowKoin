@@ -6,4 +6,8 @@ public class CancelledBillException extends IllegalStateException {
     public CancelledBillException() {
         super("Bill is cancelled");
     }
+
+    public CancelledBillException(String message) {
+        super(message);
+    }
 }

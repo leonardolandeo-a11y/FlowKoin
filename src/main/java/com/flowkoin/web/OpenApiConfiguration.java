@@ -155,7 +155,7 @@ class OpenApiConfiguration {
                         .description("Path of the new resource").schema(new StringSchema())));
 
         parameters(operation).stream()
-                .filter(parameter -> parameter.getName().equals("Idempotency-Key"))
+                .filter(parameter -> parameter.getName().equals(IdempotencyKey.HEADER))
                 .forEach(key -> {
                     key.setDescription("Identifies this registration, for one user and across every kind of "
                             + "transaction; a UUID is recommended. Send it once. Repeat it, with the same "

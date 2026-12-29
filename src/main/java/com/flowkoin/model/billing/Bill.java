@@ -50,7 +50,7 @@ public class Bill {
     private LocalDate dueDate;
 
     @Column(name = "created_at",nullable = false,updatable = false)
-    private Instant createdAt = Instant.now();
+    private Instant createdAt;
 
 
     @ManyToOne(fetch = FetchType.LAZY,optional = false)
@@ -72,7 +72,8 @@ public class Bill {
             String description,
             BigDecimal totalAmount,
             String currency,
-            LocalDate dueDate
+            LocalDate dueDate,
+            Instant createdAt
     ) {
 
         this.user = Objects.requireNonNull(user);
@@ -90,6 +91,7 @@ public class Bill {
                 DomainValidation.currency(currency);
 
         this.dueDate = dueDate;
+        this.createdAt = DomainValidation.timestamp(createdAt);
     }
 
     // Replaces all three values; description and dueDate are optional.
@@ -121,7 +123,7 @@ public class Bill {
         requireActive();
 
         this.cancellationReason = normalizeReason(reason);
-        this.cancelledAt = Objects.requireNonNull(cancelledAt);
+        this.cancelledAt = DomainValidation.timestamp(cancelledAt);
     }
 
     public static String normalizeReason(String reason) {

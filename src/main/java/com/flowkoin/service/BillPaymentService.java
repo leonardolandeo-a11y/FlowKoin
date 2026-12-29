@@ -1,6 +1,7 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
@@ -45,7 +46,7 @@ public class BillPaymentService {
     // ==========================================
 
     @FinancialOperation
-    public UUID registerPayment(
+    public RegisteredPayment registerPayment(
             UUID userId,
             UUID billId,
             UUID accountId,
@@ -55,9 +56,9 @@ public class BillPaymentService {
         return pay(userId, billId, accountId, amount, paymentDate, null);
     }
 
-    // Returns the payment ID; a retry returns the original payment.
+    // A retry returns the original payment.
     @FinancialOperation
-    public UUID registerPayment(
+    public RegisteredPayment registerPayment(
             UUID userId,
             UUID billId,
             UUID accountId,
@@ -68,7 +69,7 @@ public class BillPaymentService {
         return pay(userId, billId, accountId, amount, paymentDate, idempotencyKey);
     }
 
-    private UUID pay(
+    private RegisteredPayment pay(
             UUID userId,
             UUID billId,
             UUID accountId,
@@ -94,10 +95,11 @@ public class BillPaymentService {
         Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
         if (original.isPresent()) {
-            return billPaymentRepository
-                    .findByTransaction_IdAndUser_Id(original.get().getId(), userId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Payment not found"))
-                    .getId();
+            return new RegisteredPayment(
+                    billPaymentRepository
+                            .findByTransaction_IdAndUser_Id(original.get().getId(), userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Payment not found")),
+                    true);
         }
 
         Account account = lockManager
@@ -111,7 +113,7 @@ public class BillPaymentService {
         Bill bill = lockManager.lockBill(userId, billId);
 
         if (!account.getCurrency().equals(bill.getCurrency())) {
-            throw new IllegalArgumentException("Account and bill currencies must match");
+            throw new InvalidRequestException("Account and bill currencies must match");
         }
 
         spendingPolicy.requirePayable(bill, paymentAmount);
@@ -132,8 +134,7 @@ public class BillPaymentService {
                 request
         );
 
-        return billPaymentRepository
-                .saveAndFlush(new BillPayment(bill, transaction))
-                .getId();
+        return new RegisteredPayment(
+                billPaymentRepository.saveAndFlush(new BillPayment(bill, transaction)), false);
     }
 }

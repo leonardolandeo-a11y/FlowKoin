@@ -231,7 +231,8 @@ class BillRepositoryTest {
                         null,
                         new BigDecimal(amount),
                         "PEN",
-                        dueDate
+                        dueDate,
+                        Instant.now()
                 )
         );
     }

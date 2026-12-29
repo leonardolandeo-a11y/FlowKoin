@@ -232,7 +232,8 @@ class BillPaymentRepositoryTest {
                         null,
                         new BigDecimal(amount),
                         "PEN",
-                        AS_OF_DATE.plusDays(5)
+                        AS_OF_DATE.plusDays(5),
+                        Instant.now()
                 )
         );
     }

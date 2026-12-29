@@ -37,13 +37,6 @@ import java.util.UUID;
 @RequestMapping("/api/transactions")
 class TransactionController {
 
-    private static final String KEY_HEADER = "Idempotency-Key";
-
-    // Spring joins repeated headers with a comma, which this does not allow.
-    private static final String KEY_FORMAT = "[A-Za-z0-9_-]{16,100}";
-    private static final String KEY_MESSAGE =
-            "must be sent once, with 16 to 100 letters, digits, hyphens or underscores";
-
     private final TransactionService transactionService;
     private final TransactionLifecycleService lifecycleService;
 
@@ -65,8 +58,8 @@ class TransactionController {
     @PostMapping
     ResponseEntity<TransactionResponse> register(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader(KEY_HEADER)
-            @Pattern(regexp = KEY_FORMAT, message = KEY_MESSAGE) String idempotencyKey,
+            @RequestHeader(IdempotencyKey.HEADER)
+            @Pattern(regexp = IdempotencyKey.FORMAT, message = IdempotencyKey.MESSAGE) String idempotencyKey,
             @Valid @RequestBody Movement body
     ) {
         return registered(switch (body.type()) {
@@ -85,8 +78,8 @@ class TransactionController {
     @PostMapping("/transfers")
     ResponseEntity<TransactionResponse> transfer(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestHeader(KEY_HEADER)
-            @Pattern(regexp = KEY_FORMAT, message = KEY_MESSAGE) String idempotencyKey,
+            @RequestHeader(IdempotencyKey.HEADER)
+            @Pattern(regexp = IdempotencyKey.FORMAT, message = IdempotencyKey.MESSAGE) String idempotencyKey,
             @Valid @RequestBody Transfer body
     ) {
         return registered(transactionService.registerTransfer(

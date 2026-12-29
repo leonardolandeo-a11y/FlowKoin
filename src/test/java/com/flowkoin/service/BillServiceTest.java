@@ -1,10 +1,13 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.exception.TotalBelowPaidException;
 import com.flowkoin.model.billing.Bill;
 import com.flowkoin.model.billing.BillPayment;
+import com.flowkoin.repository.BillPaymentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -22,20 +25,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class BillServiceTest extends FinancialIntegrationTest {
 
     private Long changeTotal(String total, Long version) {
-        return billService.changeTotalAmount(userId, bill, new BigDecimal(total), version);
+        return billService.changeTotalAmount(userId, bill, new BigDecimal(total), version).getVersion();
     }
 
+    @Autowired
+    private BillPaymentRepository payments;
+
+    @Autowired
+    private FinancialLockManager locks;
+
     private Long cancel(String reason, Long version) {
-        return billService.cancelBill(userId, bill, reason, version);
+        return billService.cancelBill(userId, bill, reason, version).getVersion();
     }
 
     private UUID create(String total, String currency, LocalDate dueDate) {
-        return billService.createBill(userId, " Rent ", null, new BigDecimal(total), currency, dueDate);
+        return billService.createBill(userId, " Rent ", null, new BigDecimal(total), currency, dueDate).getId();
     }
 
     private BillService on(LocalDate day) {
         ZoneId lima = ZoneId.of("America/Lima");
-        return new BillService(billRepository, null, userRepository, null,
+        return new BillService(billRepository, payments, userRepository, locks,
                 Clock.fixed(day.atTime(21, 0).atZone(lima).toInstant(), lima));
     }
 
@@ -121,6 +130,64 @@ class BillServiceTest extends FinancialIntegrationTest {
         assertMoney("0", billService.getPayableAmount(userId, bill));
     }
 
+    // Nothing runs on the payment date: only the reading of the calendar changes.
+    @Test
+    void shouldCountPaymentAsPaidFromItsDate() {
+
+        LocalDate day = LocalDate.of(2030, 1, 10);
+        UUID payment = billPaymentService
+                .registerPayment(userId, bill, bank, new BigDecimal("200"), day).payment().getId();
+
+        assertAmounts("500", "300", on(day.minusDays(1)).getAmounts(userId, bill));
+        assertAmounts("300", "300", on(day).getAmounts(userId, bill));
+        assertEquals(day, on(day).getAmounts(userId, bill).date());
+
+        lifecycleService.reverseTransaction(userId, transactionOf(payment), "Bounced");
+        assertAmounts("500", "500", on(day).getAmounts(userId, bill));
+        cancel("Mistake", 0L);
+        assertAmounts("0", "0", on(day).getAmounts(userId, bill));
+    }
+
+    private void assertAmounts(String outstanding, String payable, BillAmounts amounts) {
+        assertMoney(outstanding, amounts.outstanding());
+        assertMoney(payable, amounts.payable());
+    }
+
+    @Test
+    void shouldTakeTimesFromTheClock() {
+        readCommitted().executeWithoutResult(status -> {
+            LocalDate day = LocalDate.of(2030, 1, 10);
+            Bill created = on(day).createBill(userId, "Clock", null, BigDecimal.TEN, "PEN", null);
+            assertEquals(day.atTime(21, 0).atZone(ZoneId.of("America/Lima")).toInstant(), created.getCreatedAt());
+        });
+    }
+
+    // Read outside a transaction, as a controller does.
+    @Test
+    void shouldLoadPaymentWithItsTransaction() {
+
+        UUID payment = payBill(bank, "200", "key-1");
+        BillPayment replayed = billPaymentService.registerPayment(
+                userId, bill, bank, new BigDecimal("200"), DATE, "key-1").payment();
+
+        for (BillPayment loaded : List.of(billService.getPayment(userId, bill, payment), replayed,
+                billService.getPaymentHistory(userId, bill, 0, 10).getContent().getFirst())) {
+            assertEquals(payment, loaded.getId());
+            assertEquals(bill, loaded.getBill().getId());
+            assertMoney("200", loaded.getTransaction().getAmount());
+            assertEquals(bank, loaded.getTransaction().getAccount().getId());
+        }
+    }
+
+    @Test
+    void shouldFindPaymentOnlyInItsBill() {
+        UUID payment = payBill(bank, "200", null);
+        UUID other = create("500", "PEN", null);
+        assertThrows(NoSuchElementException.class, () -> billService.getPayment(userId, other, payment));
+        assertThrows(NoSuchElementException.class,
+                () -> billService.getPayment(UUID.randomUUID(), bill, payment));
+    }
+
     @Test
     void shouldFollowPaymentReversal() {
 
@@ -155,7 +222,7 @@ class BillServiceTest extends FinancialIntegrationTest {
     @Test
     void shouldUpdateDetails() {
 
-        Long version = billService.updateDetails(userId, bill, "Rent", "March", DATE.plusDays(3), 0L);
+        Long version = billService.updateDetails(userId, bill, "Rent", "March", DATE.plusDays(3), 0L).getVersion();
 
         Bill updated = billService.getBill(userId, bill);
         assertEquals("Rent", updated.getName());
@@ -191,7 +258,7 @@ class BillServiceTest extends FinancialIntegrationTest {
 
         payBill(bank, "200", null);
 
-        assertThrows(BillOverpaymentException.class, () -> changeTotal("199.9999", 0L));
+        assertThrows(TotalBelowPaidException.class, () -> changeTotal("199.9999", 0L));
         assertThrows(IllegalArgumentException.class, () -> changeTotal("0", 0L));
         assertThrows(ObjectOptimisticLockingFailureException.class, () -> changeTotal("300", 7L));
 
