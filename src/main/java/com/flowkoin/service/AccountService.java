@@ -248,13 +248,7 @@ public class AccountService {
             int size
     ) {
 
-        Objects.requireNonNull(startDate, "Start date is required");
-        Objects.requireNonNull(endDate, "End date is required");
-
-        if (!startDate.isBefore(endDate)) {
-            throw new InvalidRequestException("Start date must be before end date");
-        }
-
+        ServiceRequests.requirePeriod(startDate, endDate);
         PageRequest request = ServiceRequests.page(page, size);
 
         // The query alone would return an empty page for a foreign account.

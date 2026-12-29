@@ -22,7 +22,12 @@ record TransactionResponse(
         UUID destinationAccountId,
         UUID categoryId,
         Instant createdAt,
-        Long version
+        Long version,
+        Instant confirmedAt,
+        Instant cancelledAt,
+        String cancellationReason,
+        Instant reversedAt,
+        String reversalReason
 ) {
     // Accounts and category are lazy and the session is closed: only their IDs
     // can be read here. A name would need a join in the query.
@@ -35,7 +40,10 @@ record TransactionResponse(
                 transaction.getDestinationAccount() == null
                         ? null : transaction.getDestinationAccount().getId(),
                 transaction.getCategory() == null ? null : transaction.getCategory().getId(),
-                transaction.getCreatedAt(), transaction.getVersion()
+                transaction.getCreatedAt(), transaction.getVersion(),
+                transaction.getConfirmedAt(),
+                transaction.getCancelledAt(), transaction.getCancellationReason(),
+                transaction.getReversedAt(), transaction.getReversalReason()
         );
     }
 }

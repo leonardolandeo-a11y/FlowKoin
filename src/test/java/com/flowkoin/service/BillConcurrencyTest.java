@@ -1,6 +1,7 @@
 package com.flowkoin.service;
 
 import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.model.transaction.Transaction;
 import org.junit.jupiter.api.Test;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
@@ -85,7 +86,7 @@ class BillConcurrencyTest extends FinancialIntegrationTest {
         UUID paid = transactionOf(payBill(bank, "300", null));
 
         // The rejected attempt rolls back, but holds the lock until then.
-        assertInstanceOf(Long.class, race(
+        assertInstanceOf(Transaction.class, race(
                 () -> assertInstanceOf(IllegalStateException.class, outcome(this::cancel)),
                 false,
                 () -> lifecycleService.reverseTransaction(userId, paid, "Mistake")));

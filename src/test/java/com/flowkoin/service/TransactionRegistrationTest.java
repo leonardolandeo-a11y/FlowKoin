@@ -19,7 +19,7 @@ class TransactionRegistrationTest extends FinancialIntegrationTest {
 
     private UUID categorized(UUID owner, UUID account, UUID category) {
         return transactionService.registerExpense(
-                owner, account, category, BigDecimal.TEN, DATE, null, CONFIRMED, null);
+                owner, account, category, BigDecimal.TEN, DATE, null, CONFIRMED, null).transaction().getId();
     }
 
     // ==========================================

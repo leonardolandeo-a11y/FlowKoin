@@ -5,6 +5,9 @@ import com.flowkoin.exception.InsufficientFundsException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,12 +19,52 @@ class IdempotencyTest extends FinancialIntegrationTest {
     }
 
     private UUID transfer(String amount, String key) {
-        return transactionService.registerTransfer(userId, bank, cash, new BigDecimal(amount), DATE, null, key);
+        return transactionService.registerTransfer(userId, bank, cash, new BigDecimal(amount), DATE, null, key).transaction().getId();
     }
 
     // ==========================================
     // REPLAY AND CONFLICT
     // ==========================================
+
+    // The canonical text is written out here on purpose, apart from the service.
+    @Test
+    void shouldKeepFingerprintsOfStoredRequests() throws Exception {
+
+        expense(cash, "100", DATE, CONFIRMED, "expense-key");
+        transfer("50", "transfer-key");
+
+        assertFingerprint("expense-key", "v1|7:EXPENSE|36:" + cash + "|-|8:100.0000|10:" + DATE
+                + "|7:Expense|9:CONFIRMED");
+        assertFingerprint("transfer-key", "v1|8:TRANSFER|36:" + bank + "|36:" + cash
+                + "|7:50.0000|10:" + DATE + "|-");
+    }
+
+    private void assertFingerprint(String key, String canonical) throws Exception {
+        assertEquals(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(canonical.getBytes(StandardCharsets.UTF_8))),
+                jdbcTemplate.queryForObject(
+                        "SELECT request_fingerprint FROM transactions WHERE idempotency_key = ?",
+                        String.class, key));
+    }
+
+    @Test
+    void shouldTellReplayFromRegistration() {
+        for (boolean replayed : new boolean[]{false, true}) {
+            RegisteredTransaction result = transactionService.registerTransfer(
+                    userId, bank, cash, BigDecimal.TEN, DATE, null, "key-1");
+            assertEquals(replayed, result.replayed());
+            assertMoney("10", result.transaction().getAmount());
+        }
+    }
+
+    @Test
+    void shouldRejectKeyOfAnotherOperation() {
+        payBill(bank, "70", "key-1");
+        assertThrows(IdempotencyConflictException.class, () -> keyed(bank, "70"));
+        assertThrows(IdempotencyConflictException.class, () -> transfer("70", "key-1"));
+        assertTransactionCount(1);
+    }
 
     @Test
     void shouldReturnOriginalForSameRequest() {
@@ -52,7 +95,7 @@ class IdempotencyTest extends FinancialIntegrationTest {
     void shouldScopeKeysByUser() {
         keyed(cash, "100");
         assertNotNull(transactionService.registerExpense(
-                otherUserId, foreignAccount, null, BigDecimal.ONE, DATE, null, CONFIRMED, "key-1"));
+                otherUserId, foreignAccount, null, BigDecimal.ONE, DATE, null, CONFIRMED, "key-1").transaction().getId());
     }
 
     @Test

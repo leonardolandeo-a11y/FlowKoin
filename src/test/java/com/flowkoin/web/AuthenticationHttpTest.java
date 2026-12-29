@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -67,6 +68,11 @@ abstract class AuthenticationHttpTest {
             this.ipAddress = ipAddress;
         }
 
+        // Already encoded.
+        MockHttpServletResponse get(URI uri) throws Exception {
+            return send(MockMvcRequestBuilders.get(uri));
+        }
+
         MockHttpServletResponse get(String path) throws Exception {
             return send(MockMvcRequestBuilders.get(path));
         }
@@ -79,17 +85,24 @@ abstract class AuthenticationHttpTest {
             return write(HttpMethod.PUT, path, body);
         }
 
-        MockHttpServletResponse write(HttpMethod method, String path, String body)
-                throws Exception {
+        MockHttpServletResponse write(
+                HttpMethod method, String path, String body, String... idempotencyKeys
+        ) throws Exception {
 
             if (csrf == null) {
                 get("/api/auth/me");
             }
 
-            return send(MockMvcRequestBuilders.request(method, path)
+            MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, path)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body)
-                    .header("X-XSRF-TOKEN", csrf.getValue()));
+                    .header("X-XSRF-TOKEN", csrf.getValue());
+
+            for (String key : idempotencyKeys) {
+                request.header("Idempotency-Key", key);
+            }
+
+            return send(request);
         }
 
         private MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {

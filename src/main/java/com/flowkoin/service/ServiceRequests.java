@@ -6,6 +6,7 @@ import com.flowkoin.model.user.User;
 import com.flowkoin.repository.UserRepository;
 import org.springframework.data.domain.PageRequest;
 
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -30,6 +31,17 @@ final class ServiceRequests {
         }
 
         return PageRequest.of(page, size);
+    }
+
+    // startDate is inclusive and endDate exclusive.
+    static void requirePeriod(LocalDate startDate, LocalDate endDate) {
+
+        Objects.requireNonNull(startDate, "Start date is required");
+        Objects.requireNonNull(endDate, "End date is required");
+
+        if (!startDate.isBefore(endDate)) {
+            throw new InvalidRequestException("Start date must be before end date");
+        }
     }
 
     static User activeUser(UserRepository userRepository, UUID userId) {

@@ -34,7 +34,7 @@ class CategoryLockTimeoutTest extends FinancialIntegrationTest {
         assertGivesUp(
                 () -> transactionService.registerExpense(
                         userId, cash, expenseCategory, BigDecimal.TEN, DATE,
-                        null, TransactionStatus.CONFIRMED, null),
+                        null, TransactionStatus.CONFIRMED, null).transaction().getId(),
                 () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L));
         assertUnchanged();
     }
@@ -50,6 +50,20 @@ class CategoryLockTimeoutTest extends FinancialIntegrationTest {
         assertGivesUp(this::lockCategory,
                 () -> categoryService.reactivateCategory(userId, expenseCategory, 1L));
         assertFalse(categoryService.getCategory(userId, expenseCategory).isActive());
+    }
+
+    @Test
+    void shouldNotWaitForeverToRecategorizeTransaction() {
+
+        UUID id = expense(cash, "10");
+
+        assertGivesUp(
+                () -> jdbcTemplate.queryForList(
+                        "SELECT id FROM transactions WHERE id = ? FOR UPDATE", UUID.class, id),
+                () -> transactionService.changeCategory(userId, id, expenseCategory, 0L));
+        assertEquals(0L, load(id).getVersion());
+        assertEquals(1L, transactionService
+                .changeCategory(userId, id, expenseCategory, 0L).getVersion());
     }
 
     private void lockCategory() {

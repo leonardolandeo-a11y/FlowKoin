@@ -2,6 +2,7 @@ package com.flowkoin.service;
 
 import com.flowkoin.exception.PendingTransactionsException;
 import com.flowkoin.model.account.Account;
+import com.flowkoin.model.transaction.Transaction;
 import org.junit.jupiter.api.Test;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
@@ -19,7 +20,7 @@ class AccountConcurrencyTest extends FinancialIntegrationTest {
     }
 
     private UUID transferToBank() {
-        return transactionService.registerTransfer(userId, cash, bank, BigDecimal.TEN, DATE, null);
+        return transactionService.registerTransfer(userId, cash, bank, BigDecimal.TEN, DATE, null).transaction().getId();
     }
 
     private boolean isActive(UUID account) {
@@ -100,7 +101,7 @@ class AccountConcurrencyTest extends FinancialIntegrationTest {
                 () -> lifecycleService.confirmTransaction(userId, id)
         );
 
-        assertInstanceOf(Long.class, confirmed);
+        assertInstanceOf(Transaction.class, confirmed);
         assertTrue(isActive(cash));
         assertEquals(CONFIRMED, load(id).getStatus());
     }

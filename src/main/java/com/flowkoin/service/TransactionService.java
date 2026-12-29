@@ -1,5 +1,7 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.category.Category;
@@ -10,8 +12,10 @@ import com.flowkoin.model.transaction.TransactionStatus;
 import com.flowkoin.model.transaction.TransactionType;
 import com.flowkoin.repository.CategoryRepository;
 import com.flowkoin.repository.TransactionRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -46,12 +50,45 @@ public class TransactionService {
     }
 
     // ==========================================
+    // TRANSACTION QUERIES
+    // ==========================================
+
+    public Transaction getTransaction(UUID userId, UUID transactionId) {
+
+        Objects.requireNonNull(userId, "User is required");
+        Objects.requireNonNull(transactionId, "Transaction is required");
+
+        return transactionRepository.findByIdAndUser_Id(transactionId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
+    }
+
+    // The snapshot keeps a page consistent with its total, as in the history of
+    // an account.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Transaction> getHistory(
+            UUID userId,
+            LocalDate startDate,
+            LocalDate endDate,
+            int page,
+            int size
+    ) {
+
+        Objects.requireNonNull(userId, "User is required");
+        ServiceRequests.requirePeriod(startDate, endDate);
+
+        return transactionRepository
+                .findAllByUser_IdAndTransactionDateGreaterThanEqualAndTransactionDateLessThanOrderByTransactionDateDescCreatedAtDescIdAsc(
+                        userId, startDate, endDate, ServiceRequests.page(page, size)
+                );
+    }
+
+    // ==========================================
     // INCOME AND EXPENSE REGISTRATION
     // ==========================================
 
     // categoryId, description and idempotencyKey are optional.
     @FinancialOperation
-    public UUID registerIncome(
+    public RegisteredTransaction registerIncome(
             UUID userId,
             UUID accountId,
             UUID categoryId,
@@ -68,7 +105,7 @@ public class TransactionService {
     }
 
     @FinancialOperation
-    public UUID registerExpense(
+    public RegisteredTransaction registerExpense(
             UUID userId,
             UUID accountId,
             UUID categoryId,
@@ -84,7 +121,7 @@ public class TransactionService {
         );
     }
 
-    private UUID registerMovement(
+    private RegisteredTransaction registerMovement(
             TransactionType type,
             UUID userId,
             UUID accountId,
@@ -113,7 +150,7 @@ public class TransactionService {
         Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
         if (original.isPresent()) {
-            return original.get().getId();
+            return new RegisteredTransaction(original.get(), true);
         }
 
         Account account = lockManager
@@ -121,7 +158,7 @@ public class TransactionService {
                 .get(accountId);
 
         if (!account.isActive()) {
-            throw new IllegalStateException("Account is inactive");
+            throw new InactiveAccountException("Account is inactive");
         }
 
         Transaction transaction = Transaction.movement(
@@ -141,7 +178,7 @@ public class TransactionService {
             spendingPolicy.requireFunds(account, movementAmount, transactionDate);
         }
 
-        return idempotencyGuard.save(transaction, request).getId();
+        return new RegisteredTransaction(idempotencyGuard.save(transaction, request), false);
     }
 
     private Category findActiveCategory(UUID categoryId, UUID userId) {
@@ -159,7 +196,7 @@ public class TransactionService {
     // ==========================================
 
     @FinancialOperation
-    public UUID registerTransfer(
+    public RegisteredTransaction registerTransfer(
             UUID userId,
             UUID originAccountId,
             UUID destinationAccountId,
@@ -174,7 +211,7 @@ public class TransactionService {
     }
 
     @FinancialOperation
-    public UUID registerTransfer(
+    public RegisteredTransaction registerTransfer(
             UUID userId,
             UUID originAccountId,
             UUID destinationAccountId,
@@ -189,7 +226,7 @@ public class TransactionService {
         );
     }
 
-    private UUID transfer(
+    private RegisteredTransaction transfer(
             UUID userId,
             UUID originAccountId,
             UUID destinationAccountId,
@@ -207,7 +244,7 @@ public class TransactionService {
         BigDecimal transferAmount = DomainValidation.positiveMoney(amount);
 
         if (originAccountId.equals(destinationAccountId)) {
-            throw new IllegalArgumentException("Origin and destination must be different");
+            throw new InvalidRequestException("Origin and destination must be different");
         }
 
         IdempotentRequest request = IdempotentRequest.of(
@@ -221,7 +258,7 @@ public class TransactionService {
         Optional<Transaction> original = idempotencyGuard.findOriginal(userId, request);
 
         if (original.isPresent()) {
-            return original.get().getId();
+            return new RegisteredTransaction(original.get(), true);
         }
 
         Map<UUID, Account> accounts = lockManager.lockAccounts(
@@ -232,7 +269,7 @@ public class TransactionService {
         Account destination = accounts.get(destinationAccountId);
 
         if (!origin.isActive() || !destination.isActive()) {
-            throw new IllegalStateException("Both accounts must be active");
+            throw new InactiveAccountException("Both accounts must be active");
         }
 
         // The factory validates ownership and currency.
@@ -249,7 +286,7 @@ public class TransactionService {
 
         spendingPolicy.requireFunds(origin, transferAmount, transactionDate);
 
-        return idempotencyGuard.save(transaction, request).getId();
+        return new RegisteredTransaction(idempotencyGuard.save(transaction, request), false);
     }
 
     // ==========================================
@@ -262,7 +299,7 @@ public class TransactionService {
     // A null categoryId removes the category. Requesting the current category
     // is a no-op for any expectedVersion.
     @Transactional
-    public Long changeCategory(
+    public Transaction changeCategory(
             UUID userId,
             UUID transactionId,
             UUID categoryId,
@@ -272,15 +309,14 @@ public class TransactionService {
         Objects.requireNonNull(userId, "User is required");
         Objects.requireNonNull(transactionId, "Transaction is required");
         Objects.requireNonNull(expectedVersion, "Transaction version is required");
+        lockManager.limitLockWait();
 
-        Transaction transaction = transactionRepository
-                .findByIdAndUser_Id(transactionId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
+        Transaction transaction = getTransaction(userId, transactionId);
 
         Category current = transaction.getCategory();
 
         if (Objects.equals(current == null ? null : current.getId(), categoryId)) {
-            return transaction.getVersion();
+            return transaction;
         }
 
         if (!Objects.equals(transaction.getVersion(), expectedVersion)) {
@@ -289,6 +325,6 @@ public class TransactionService {
 
         transaction.changeCategory(findActiveCategory(categoryId, userId));
 
-        return transactionRepository.saveAndFlush(transaction).getVersion();
+        return transactionRepository.saveAndFlush(transaction);
     }
 }

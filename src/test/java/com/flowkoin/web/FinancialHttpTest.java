@@ -2,6 +2,7 @@ package com.flowkoin.web;
 
 import com.flowkoin.service.AccountService;
 import com.flowkoin.service.CategoryService;
+import com.flowkoin.service.TransactionLifecycleService;
 import com.flowkoin.service.TransactionService;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -16,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -33,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "flowkoin.time-zone=Pacific/Kiritimati",
         "flowkoin.financial.lock-timeout=300ms",
         "spring.jpa.properties.hibernate.generate_statistics=true",
+        "spring.jpa.properties.hibernate.session_factory.statement_inspector=com.flowkoin.web.BeforeCount",
         "logging.level.org.hibernate.session.metrics=OFF"
 })
 abstract class FinancialHttpTest extends AuthenticationHttpTest {
@@ -45,8 +48,11 @@ abstract class FinancialHttpTest extends AuthenticationHttpTest {
     @MockitoSpyBean
     CategoryService categoryService;
 
-    @Autowired
+    @MockitoSpyBean
     TransactionService transactionService;
+
+    @MockitoSpyBean
+    TransactionLifecycleService lifecycleService;
 
     @Autowired
     JsonMapper jsonMapper;
@@ -75,7 +81,8 @@ abstract class FinancialHttpTest extends AuthenticationHttpTest {
 
     @AfterEach
     void deleteFinancialData() {
-        for (String table : new String[]{"transactions", "categories", "accounts"}) {
+        for (String table : List.of(
+                "bill_payments", "bills", "transactions", "categories", "accounts")) {
             jdbcTemplate.update("DELETE FROM " + table);
         }
     }

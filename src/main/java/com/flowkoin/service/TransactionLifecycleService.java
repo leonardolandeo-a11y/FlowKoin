@@ -1,5 +1,7 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InvalidTransitionException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
@@ -57,21 +59,21 @@ public class TransactionLifecycleService {
     // ==========================================
 
     // Confirming applies the movement, so it follows the rules of new spending.
-    // Repeating it is a no-op that returns the current version.
+    // Repeating it is a no-op that returns the current state.
     @FinancialOperation
-    public Long confirmTransaction(UUID userId, UUID transactionId) {
+    public Transaction confirmTransaction(UUID userId, UUID transactionId) {
 
         LockedTransaction resources = lockResources(userId, transactionId);
         Transaction transaction = resources.transaction();
 
         if (transaction.getStatus() == TransactionStatus.CONFIRMED) {
-            return transaction.getVersion();
+            return transaction;
         }
 
         transaction.requireTransitionTo(TransactionStatus.CONFIRMED);
 
         if (!resources.accounts().values().stream().allMatch(Account::isActive)) {
-            throw new IllegalStateException("Transaction accounts must be active");
+            throw new InactiveAccountException("Transaction accounts must be active");
         }
 
         if (resources.bill() != null) {
@@ -90,7 +92,7 @@ public class TransactionLifecycleService {
 
         transaction.confirm(clock.instant());
 
-        return transactionRepository.saveAndFlush(transaction).getVersion();
+        return transactionRepository.saveAndFlush(transaction);
     }
 
     // ==========================================
@@ -99,19 +101,19 @@ public class TransactionLifecycleService {
 
     // Repeating it with the same reason is a no-op.
     @FinancialOperation
-    public Long cancelTransaction(UUID userId, UUID transactionId, String reason) {
+    public Transaction cancelTransaction(UUID userId, UUID transactionId, String reason) {
 
         String cancellationReason = Transaction.transitionReason(reason);
         Transaction transaction = lockResources(userId, transactionId).transaction();
 
         if (transaction.getStatus() == TransactionStatus.CANCELLED) {
             requireSameReason(transaction.getCancellationReason(), cancellationReason);
-            return transaction.getVersion();
+            return transaction;
         }
 
         transaction.cancel(clock.instant(), cancellationReason);
 
-        return transactionRepository.saveAndFlush(transaction).getVersion();
+        return transactionRepository.saveAndFlush(transaction);
     }
 
     // ==========================================
@@ -122,24 +124,24 @@ public class TransactionLifecycleService {
     // inactive account blocks it. Balances and the bill's outstanding amount
     // follow from the status. Repeating it with the same reason is a no-op.
     @FinancialOperation
-    public Long reverseTransaction(UUID userId, UUID transactionId, String reason) {
+    public Transaction reverseTransaction(UUID userId, UUID transactionId, String reason) {
 
         String reversalReason = Transaction.transitionReason(reason);
         Transaction transaction = lockResources(userId, transactionId).transaction();
 
         if (transaction.getStatus() == TransactionStatus.REVERSED) {
             requireSameReason(transaction.getReversalReason(), reversalReason);
-            return transaction.getVersion();
+            return transaction;
         }
 
         transaction.reverse(clock.instant(), reversalReason);
 
-        return transactionRepository.saveAndFlush(transaction).getVersion();
+        return transactionRepository.saveAndFlush(transaction);
     }
 
     private void requireSameReason(String recorded, String requested) {
         if (!requested.equals(recorded)) {
-            throw new IllegalStateException(
+            throw new InvalidTransitionException(
                     "Transaction already changed state with a different reason"
             );
         }

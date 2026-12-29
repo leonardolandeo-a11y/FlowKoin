@@ -312,7 +312,7 @@ class AccountServiceTest extends FinancialIntegrationTest {
     @Test
     void shouldIncludeBothSidesOfTransferAndBoundDates() {
 
-        UUID transfer = transactionService.registerTransfer(userId, bank, cash, BigDecimal.TEN, DATE, null);
+        UUID transfer = transactionService.registerTransfer(userId, bank, cash, BigDecimal.TEN, DATE, null).transaction().getId();
         expense(cash, "1", DATE.minusDays(1), CONFIRMED, null);
         expense(cash, "1", DATE.plusDays(1), CONFIRMED, null);
 

@@ -30,7 +30,7 @@ class CategoryServiceTest extends FinancialIntegrationTest {
 
     private UUID spendOn(UUID category, TransactionStatus status, String key) {
         return transactionService.registerExpense(
-                userId, cash, category, BigDecimal.TEN, DATE, null, status, key);
+                userId, cash, category, BigDecimal.TEN, DATE, null, status, key).transaction().getId();
     }
 
     private UUID categoryOf(UUID transaction) {

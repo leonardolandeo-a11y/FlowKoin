@@ -1,11 +1,9 @@
 package com.flowkoin.web;
 
 import com.flowkoin.model.transaction.TransactionStatus;
-import com.flowkoin.service.TransactionLifecycleService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
@@ -17,9 +15,6 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AccountHistoryApiTest extends AccountHttpTest {
-
-    @Autowired
-    private TransactionLifecycleService lifecycleService;
 
     // ==========================================
     // BALANCES
@@ -71,7 +66,7 @@ class AccountHistoryApiTest extends AccountHttpTest {
         String target = create(owner, "Target", "0");
         LocalDate date = LocalDate.of(2026, 12, 5);
         UUID transfer = transactionService.registerTransfer(ownerId, UUID.fromString(account),
-                UUID.fromString(target), new BigDecimal("5"), date, "Move");
+                UUID.fromString(target), new BigDecimal("5"), date, "Move").transaction().getId();
 
         JsonNode page = json(owner.get(history("startDate=2026-12-05&endDate=2026-12-06")));
         String createdAt = page.get("items").get(0).get("createdAt").asString();
@@ -80,9 +75,11 @@ class AccountHistoryApiTest extends AccountHttpTest {
                 {"items": [{"id": "%s", "type": "TRANSFER", "status": "CONFIRMED",
                   "amount": "5.0000", "currency": "PEN", "transactionDate": "2026-12-05",
                   "description": "Move", "accountId": "%s", "destinationAccountId": "%s",
-                  "categoryId": null, "createdAt": "%s", "version": 0}],
+                  "categoryId": null, "createdAt": "%s", "version": 0,
+                  "confirmedAt": "%s", "cancelledAt": null, "cancellationReason": null,
+                  "reversedAt": null, "reversalReason": null}],
                  "page": 0, "size": 20, "totalElements": 1, "totalPages": 1}
-                """.formatted(transfer, account, target, createdAt)), page);
+                """.formatted(transfer, account, target, createdAt, createdAt)), page);
 
         assertEquals(page, json(owner.get(ACCOUNTS + "/" + target
                 + "/transactions?startDate=2026-12-05&endDate=2026-12-06")));
@@ -156,7 +153,7 @@ class AccountHistoryApiTest extends AccountHttpTest {
 
     private UUID expense(String amount, LocalDate date) {
         return transactionService.registerExpense(ownerId, UUID.fromString(account), null,
-                new BigDecimal(amount), date, null, TransactionStatus.CONFIRMED, null);
+                new BigDecimal(amount), date, null, TransactionStatus.CONFIRMED, null).transaction().getId();
     }
 
     private String amountAt(LocalDate date) throws Exception {
