@@ -13,10 +13,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static com.flowkoin.model.category.CategoryType.EXPENSE;
 import static com.flowkoin.model.category.CategoryType.INCOME;
@@ -229,6 +225,23 @@ class CategoryServiceTest extends FinancialIntegrationTest {
                 () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L)));
     }
 
+    // A rename locks the row against new references, so the expense waits for it.
+    @Test
+    void shouldRegisterExpenseAfterConcurrentRename() throws Exception {
+        assertInstanceOf(UUID.class, race(
+                () -> categoryService.renameCategory(userId, expenseCategory, "Renamed", 0L),
+                () -> spendOn(expenseCategory, CONFIRMED, null)));
+        assertBalance("990", cash);
+    }
+
+    // Names belong to a user: another one never waits for them.
+    @Test
+    void shouldNotWaitForNameOfAnotherUser() {
+        assertInstanceOf(UUID.class, whileOpen(
+                () -> categoryService.createCategory(otherUserId, "Food", EXPENSE),
+                () -> create("Food", EXPENSE)));
+    }
+
     @Test
     void shouldNotBlockDeactivationAndExpenseOnEachOther() {
 
@@ -246,19 +259,5 @@ class CategoryServiceTest extends FinancialIntegrationTest {
         assertFalse(get(expenseCategory).isActive());
         assertBalance("980", cash);
         assertThrows(NoSuchElementException.class, () -> spendOn(expenseCategory, CONFIRMED, null));
-    }
-
-    // The second operation must finish while the first is still uncommitted.
-    private Object whileOpen(Runnable first, Callable<?> second) {
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            return readCommitted().execute(status -> {
-                first.run();
-                try {
-                    return executor.submit(() -> outcome(second)).get(4, TimeUnit.SECONDS);
-                } catch (Exception exception) {
-                    throw new AssertionError(exception);
-                }
-            });
-        }
     }
 }

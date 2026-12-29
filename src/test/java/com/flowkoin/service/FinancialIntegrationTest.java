@@ -213,6 +213,20 @@ abstract class FinancialIntegrationTest {
         return race(first, true, second);
     }
 
+    // The second operation must finish while the first is still uncommitted.
+    Object whileOpen(Runnable first, Callable<?> second) {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            return readCommitted().execute(status -> {
+                first.run();
+                try {
+                    return executor.submit(() -> outcome(second)).get(4, TimeUnit.SECONDS);
+                } catch (Exception exception) {
+                    throw new AssertionError(exception);
+                }
+            });
+        }
+    }
+
     static Object outcome(Callable<?> operation) {
         try {
             return operation.call();
