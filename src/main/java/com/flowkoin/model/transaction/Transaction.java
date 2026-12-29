@@ -1,5 +1,7 @@
 package com.flowkoin.model.transaction;
 
+import com.flowkoin.exception.InvalidRequestException;
+import com.flowkoin.exception.InvalidTransitionException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.category.Category;
 import com.flowkoin.model.user.User;
@@ -12,6 +14,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -60,7 +63,7 @@ public class Transaction {
     private LocalDate transactionDate;
 
     @Column(name = "created_at",nullable = false, updatable = false)
-    private Instant createdAt = Instant.now();
+    private Instant createdAt = stored(Instant.now());
 
     @Column(nullable = false, length = 3, updatable = false)
     private String currency;
@@ -191,7 +194,7 @@ public class Transaction {
             }
 
             if (!currency.equals(destinationAccount.getCurrency())) {
-                throw new IllegalArgumentException(
+                throw new InvalidRequestException(
                         "Cross-currency transfers are not supported"
                 );
             }
@@ -227,7 +230,7 @@ public class Transaction {
         }
 
         if (!category.getType().name().equals(type.name())) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Category and transaction types must match"
             );
         }
@@ -299,7 +302,7 @@ public class Transaction {
 
     public void requireTransitionTo(TransactionStatus target){
         if (!status.canTransitionTo(target)){
-            throw new IllegalStateException(
+            throw new InvalidTransitionException(
                     "Transaction cannot change from " + status + " to " + target
             );
         }
@@ -308,7 +311,7 @@ public class Transaction {
     public void confirm(Instant confirmedAt){
         requireTransitionTo(TransactionStatus.CONFIRMED);
 
-        this.confirmedAt = Objects.requireNonNull(confirmedAt);
+        this.confirmedAt = stored(confirmedAt);
         this.status = TransactionStatus.CONFIRMED;
     }
 
@@ -316,7 +319,7 @@ public class Transaction {
         requireTransitionTo(TransactionStatus.CANCELLED);
 
         this.cancellationReason = transitionReason(reason);
-        this.cancelledAt = Objects.requireNonNull(cancelledAt);
+        this.cancelledAt = stored(cancelledAt);
         this.status = TransactionStatus.CANCELLED;
     }
 
@@ -325,8 +328,13 @@ public class Transaction {
         requireTransitionTo(TransactionStatus.REVERSED);
 
         this.reversalReason = transitionReason(reason);
-        this.reversedAt = Objects.requireNonNull(reversedAt);
+        this.reversedAt = stored(reversedAt);
         this.status = TransactionStatus.REVERSED;
+    }
+
+    // PostgreSQL keeps microseconds; without this the stored value would differ.
+    private static Instant stored(Instant time){
+        return time.truncatedTo(ChronoUnit.MICROS);
     }
 
     public static String transitionReason(String reason){
@@ -341,11 +349,11 @@ public class Transaction {
     public void changeCategory(Category category) {
 
         if (type == TransactionType.TRANSFER) {
-            throw new IllegalArgumentException("Transfers cannot have a category");
+            throw new InvalidRequestException("Transfers cannot have a category");
         }
 
         if (status != TransactionStatus.PENDING && status != TransactionStatus.CONFIRMED) {
-            throw new IllegalStateException(
+            throw new InvalidTransitionException(
                     "The category of a " + status + " transaction cannot change"
             );
         }

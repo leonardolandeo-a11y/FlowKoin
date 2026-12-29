@@ -1,5 +1,6 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InactiveAccountException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
@@ -104,7 +105,7 @@ public class BillPaymentService {
                 .get(accountId);
 
         if (!account.isActive()) {
-            throw new IllegalStateException("Account is inactive");
+            throw new InactiveAccountException("Account is inactive");
         }
 
         Bill bill = lockManager.lockBill(userId, billId);

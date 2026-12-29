@@ -2,9 +2,12 @@ package com.flowkoin.web;
 
 import com.flowkoin.service.AccountService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,11 +33,46 @@ class ApiErrorTest extends AccountHttpTest {
         assertProblem(500, owner.get(ACCOUNTS));
     }
 
+    // Only InvalidRequestException blames the client. Anything else is a bug.
     @Test
-    void shouldHideLibraryMessages() throws Exception {
-        fail(new IllegalArgumentException("secret"));
-        assertEquals("Invalid request",
-                assertProblem(400, owner.get(ACCOUNTS)).get("detail").asString());
+    void shouldNotReportProgrammingErrorAsClientError() throws Exception {
+        for (RuntimeException exception : List.of(
+                new IllegalArgumentException("secret"), new IllegalStateException("secret"),
+                new NullPointerException("secret"), new ArithmeticException("secret"))) {
+            fail(exception);
+            JsonNode problem = assertProblem(500, owner.get(ACCOUNTS));
+            assertEquals("Unexpected error", problem.get("detail").asString());
+        }
+    }
+
+    // Every module: no invalid value may reach a check that nobody maps.
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '~', value = {
+            "/api/auth/register | {`name`: `a\\u0000b`, `email`: `a@example.com`, `password`: `long enough password`, `defaultCurrency`: `PEN`}",
+            "/api/auth/register | {`name`: `Ana`, `email`: `a\\u0000@example.com`, `password`: `long enough password`, `defaultCurrency`: `PEN`}",
+            "/api/auth/register | {`name`: `Ana`, `email`: `a@example.com`, `password`: `short`, `defaultCurrency`: `PEN`}",
+            "/api/auth/register | {`name`: `Ana`, `email`: `a@example.com`, `password`: `ññññññññññññññññññññññññññññññññññññññññ`, `defaultCurrency`: `PEN`}",
+            "/api/auth/register | {`name`: `Ana`, `email`: `a@example.com`, `password`: `long enough password`, `defaultCurrency`: `ZZZ`}",
+            "/api/auth/register | {`name`: `Ana`, `email`: `not an email`, `password`: `long enough password`, `defaultCurrency`: `PEN`}",
+            "/api/auth/login    | {`email`: `a\\u0000@example.com`, `password`: `long enough password`}",
+            "/api/accounts      | {`name`: `a\\u0000b`, `type`: `BANK`, `currency`: `PEN`, `openingBalance`: `0`}",
+            "/api/accounts      | {`name`: `A`, `type`: `BANK`, `institution`: `a\\u0000b`, `currency`: `PEN`, `openingBalance`: `0`}",
+            "/api/accounts      | {`name`: `A`, `type`: `BANK`, `currency`: `a\\u0000`, `openingBalance`: `0`}",
+            "/api/accounts      | {`name`: `A`, `type`: `BANK`, `currency`: `PEN`, `openingBalance`: `-1`}",
+            "/api/accounts      | {`name`: `A`, `type`: `BANK`, `currency`: `PEN`, `openingBalance`: `0.00001`}",
+            "/api/categories    | {`name`: `a\\u0000b`, `type`: `EXPENSE`}",
+            "/api/categories    | {`name`: ` `, `type`: `EXPENSE`}"
+    })
+    void shouldBlameTheClientForInvalidInput(String path, String body) throws Exception {
+        Client client = path.startsWith("/api/auth") ? client() : owner;
+        assertProblem(400, client.post(path, body.replace('`', '"')));
+    }
+
+    @Test
+    void shouldAnswerInvalidCredentialsForUnusualInput() throws Exception {
+        assertProblem(401, client().post("/api/auth/login", """
+                {"email": "not an email", "password": "a\\u0000%s"}
+                """.formatted("ñ".repeat(60))));
     }
 
     @Test

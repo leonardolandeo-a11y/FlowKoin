@@ -1,5 +1,6 @@
 package com.flowkoin.model.billing;
 
+import com.flowkoin.exception.CancelledBillException;
 import com.flowkoin.model.common.DomainValidation;
 import com.flowkoin.model.user.User;
 import jakarta.persistence.*;
@@ -112,7 +113,7 @@ public class Bill {
 
     public void requireActive() {
         if (isCancelled()) {
-            throw new IllegalStateException("Bill is cancelled");
+            throw new CancelledBillException();
         }
     }
 

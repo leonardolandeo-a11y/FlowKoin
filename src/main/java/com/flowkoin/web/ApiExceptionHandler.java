@@ -1,11 +1,17 @@
 package com.flowkoin.web;
 
+import com.flowkoin.exception.BillOverpaymentException;
+import com.flowkoin.exception.CancelledBillException;
 import com.flowkoin.exception.DuplicateCategoryException;
 import com.flowkoin.exception.DuplicateEmailException;
 import com.flowkoin.exception.HashingCapacityExceededException;
+import com.flowkoin.exception.IdempotencyConflictException;
+import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InsufficientFundsException;
 import com.flowkoin.exception.InvalidCredentialsException;
 import com.flowkoin.exception.InvalidPasswordException;
 import com.flowkoin.exception.InvalidRequestException;
+import com.flowkoin.exception.InvalidTransitionException;
 import com.flowkoin.exception.PendingTransactionsException;
 import com.flowkoin.exception.RegistrationDisabledException;
 import com.flowkoin.exception.ResourceNotFoundException;
@@ -19,6 +25,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -34,6 +42,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Errors as RFC 9457 problem details. Conventions are in ADR 0004. */
 @RestControllerAdvice
@@ -93,6 +102,40 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, "duplicate-category", exception.getMessage());
     }
 
+    // The messages of this one and of the overpayment contain balances.
+    @ExceptionHandler
+    ProblemDetail handle(InsufficientFundsException exception) {
+        return problem(HttpStatus.CONFLICT, "insufficient-funds",
+                "The amount exceeds the balance available from the transaction date onward");
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(BillOverpaymentException exception) {
+        return problem(HttpStatus.CONFLICT, "bill-overpayment",
+                "The amount exceeds what remains to be paid");
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(CancelledBillException exception) {
+        return problem(HttpStatus.CONFLICT, "cancelled-bill", exception.getMessage());
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(InactiveAccountException exception) {
+        return problem(HttpStatus.CONFLICT, "inactive-account", exception.getMessage());
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(InvalidTransitionException exception) {
+        return problem(HttpStatus.CONFLICT, "invalid-transition", exception.getMessage());
+    }
+
+    // Unlike a conflict with the current state, repeating it can never succeed.
+    @ExceptionHandler
+    ProblemDetail handle(IdempotencyConflictException exception) {
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "idempotency-conflict", exception.getMessage());
+    }
+
     @ExceptionHandler
     ProblemDetail handle(ResourceNotFoundException exception) {
         return problem(HttpStatus.NOT_FOUND, exception.getMessage());
@@ -110,13 +153,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
-    // The message may come from a library, so it is not exposed.
-    @ExceptionHandler
-    ProblemDetail handle(IllegalArgumentException exception) {
-        return problem(HttpStatus.BAD_REQUEST, "Invalid request");
-    }
-
-    // The cause goes to the log only. Spring MVC's own errors never get here.
+    // Includes any other IllegalArgumentException or IllegalStateException: those
+    // are bugs, not mistakes of the client. The cause goes to the log only.
+    // Spring MVC's own errors never get here.
     @ExceptionHandler
     ProblemDetail handle(Exception exception) {
         logger.error("Unexpected error", exception);
@@ -151,11 +190,22 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ) {
         return invalid(exception, exception.getBody(),
                 exception.getParameterValidationResults().stream()
-                        .flatMap(result -> result.getResolvableErrors().stream()
-                                .map(error -> new InvalidField(
-                                        result.getMethodParameter().getParameterName(),
-                                        error.getDefaultMessage())))
+                        .flatMap(ApiExceptionHandler::invalidFields)
                         .toList(), headers, status, request);
+    }
+
+    // A body is reported here, and not as MethodArgumentNotValidException, when
+    // another parameter of the same method has constraints.
+    private static Stream<InvalidField> invalidFields(ParameterValidationResult result) {
+
+        if (result instanceof ParameterErrors body) {
+            return body.getFieldErrors().stream()
+                    .map(error -> new InvalidField(error.getField(), error.getDefaultMessage()));
+        }
+
+        return result.getResolvableErrors().stream()
+                .map(error -> new InvalidField(
+                        result.getMethodParameter().getParameterName(), error.getDefaultMessage()));
     }
 
     @Override

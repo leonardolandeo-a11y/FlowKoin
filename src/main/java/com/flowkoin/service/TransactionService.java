@@ -1,5 +1,7 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InvalidRequestException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.category.Category;
@@ -121,7 +123,7 @@ public class TransactionService {
                 .get(accountId);
 
         if (!account.isActive()) {
-            throw new IllegalStateException("Account is inactive");
+            throw new InactiveAccountException("Account is inactive");
         }
 
         Transaction transaction = Transaction.movement(
@@ -207,7 +209,7 @@ public class TransactionService {
         BigDecimal transferAmount = DomainValidation.positiveMoney(amount);
 
         if (originAccountId.equals(destinationAccountId)) {
-            throw new IllegalArgumentException("Origin and destination must be different");
+            throw new InvalidRequestException("Origin and destination must be different");
         }
 
         IdempotentRequest request = IdempotentRequest.of(
@@ -232,7 +234,7 @@ public class TransactionService {
         Account destination = accounts.get(destinationAccountId);
 
         if (!origin.isActive() || !destination.isActive()) {
-            throw new IllegalStateException("Both accounts must be active");
+            throw new InactiveAccountException("Both accounts must be active");
         }
 
         // The factory validates ownership and currency.

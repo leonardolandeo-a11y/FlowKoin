@@ -1,5 +1,7 @@
 package com.flowkoin.service;
 
+import com.flowkoin.exception.InactiveAccountException;
+import com.flowkoin.exception.InvalidTransitionException;
 import com.flowkoin.exception.ResourceNotFoundException;
 import com.flowkoin.model.account.Account;
 import com.flowkoin.model.billing.Bill;
@@ -71,7 +73,7 @@ public class TransactionLifecycleService {
         transaction.requireTransitionTo(TransactionStatus.CONFIRMED);
 
         if (!resources.accounts().values().stream().allMatch(Account::isActive)) {
-            throw new IllegalStateException("Transaction accounts must be active");
+            throw new InactiveAccountException("Transaction accounts must be active");
         }
 
         if (resources.bill() != null) {
@@ -139,7 +141,7 @@ public class TransactionLifecycleService {
 
     private void requireSameReason(String recorded, String requested) {
         if (!requested.equals(recorded)) {
-            throw new IllegalStateException(
+            throw new InvalidTransitionException(
                     "Transaction already changed state with a different reason"
             );
         }
