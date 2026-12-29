@@ -109,6 +109,7 @@ before any client needs it. Reconsider it, without its UI, with the first fronte
   but not deleted. Endpoints that move money must accept an idempotency key, which their services already support.
 - A list with balances needs one request per account.
 - History can only be filtered by date, and rows added between two requests can shift its pages.
-- The limit applies to each lock wait, not to the whole request. Edits of categories, bills and transaction categories
-  do not set it yet; they must before they are exposed.
+- The limit applies to each lock wait, not to the whole request. Category edits set it since
+  [ADR 0005](0005-category-api.md). Edits of bills and transaction categories do not yet; they must before they are
+  exposed.
 - `urn:flowkoin` is not a registered namespace. Use a URL if the project gets a domain.
