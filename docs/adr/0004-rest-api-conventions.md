@@ -105,6 +105,8 @@ category name needs a join in the query, not a getter in the mapper.
 
 ### 8. No OpenAPI yet
 
+Superseded by [ADR 0007](0007-openapi.md).
+
 The HTTP tests define the contract. springdoc would add a runtime dependency and a public description of the API
 before any client needs it. Reconsider it, without its UI, with the first frontend or the next module.
 
