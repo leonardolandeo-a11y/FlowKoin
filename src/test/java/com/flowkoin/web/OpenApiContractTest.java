@@ -128,6 +128,8 @@ class OpenApiContractTest extends TransactionHttpTest {
                     {"name": "B", "description": "D", "dueDate": "2026-12-05", "version": 0}"""),
             Map.entry("changeBillTotalAmount", "{\"totalAmount\": \"1\", \"version\": 0}"),
             Map.entry("cancelBill", "{\"reason\": \"R\", \"version\": 0}"),
+            Map.entry("payBill", """
+                    {"accountId": "%s", "amount": "1", "paymentDate": "2026-12-05"}"""),
             Map.entry("changeTransactionCategory", "{\"categoryId\": \"%s\", \"version\": 0}")
     );
 

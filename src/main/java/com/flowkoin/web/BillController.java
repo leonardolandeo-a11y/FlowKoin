@@ -1,16 +1,20 @@
 package com.flowkoin.web;
 
 import com.flowkoin.service.AuthenticatedUser;
+import com.flowkoin.service.BillPaymentService;
 import com.flowkoin.service.BillService;
+import com.flowkoin.service.RegisteredPayment;
 import com.flowkoin.web.BillRequests.Cancellation;
 import com.flowkoin.web.BillRequests.Creation;
 import com.flowkoin.web.BillRequests.Details;
+import com.flowkoin.web.BillRequests.Payment;
 import com.flowkoin.web.BillRequests.TotalAmount;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,9 +37,11 @@ import java.util.UUID;
 class BillController {
 
     private final BillService billService;
+    private final BillPaymentService billPaymentService;
 
-    BillController(BillService billService) {
+    BillController(BillService billService, BillPaymentService billPaymentService) {
         this.billService = billService;
+        this.billPaymentService = billPaymentService;
     }
 
     // ==========================================
@@ -144,5 +151,59 @@ class BillController {
     ) {
         return BillResponse.from(billService.cancelBill(
                 user.userId(), billId, body.reason(), body.version()));
+    }
+
+    // ==========================================
+    // PAYMENTS
+    // ==========================================
+
+    @Operation(operationId = "payBill", summary = "Register a full or partial payment of a bill",
+            description = "It is a financial record: it does not move money at any bank. One dated in the future "
+                    + "is confirmed at once and nothing runs on that date. To undo it, reverse its transaction.")
+    @Problems({ProblemType.BILL_OVERPAYMENT, ProblemType.CANCELLED_BILL,
+            ProblemType.INSUFFICIENT_FUNDS, ProblemType.INACTIVE_ACCOUNT})
+    @PostMapping("/{billId}/payments")
+    ResponseEntity<BillPaymentResponse> pay(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID billId,
+            @RequestHeader(IdempotencyKey.HEADER)
+            @Pattern(regexp = IdempotencyKey.FORMAT, message = IdempotencyKey.MESSAGE) String idempotencyKey,
+            @Valid @RequestBody Payment body
+    ) {
+        RegisteredPayment result = billPaymentService.registerPayment(
+                user.userId(), billId, body.accountId(), body.amount(), body.paymentDate(), idempotencyKey);
+        BillPaymentResponse payment = BillPaymentResponse.from(result.payment());
+
+        // The identifier of the payment, not that of its transaction.
+        return result.replayed()
+                ? ResponseEntity.ok(payment)
+                : ResponseEntity.created(URI.create(
+                        "/api/bills/" + billId + "/payments/" + payment.id())).body(payment);
+    }
+
+    @Operation(operationId = "listBillPayments", summary = "List the payments of a bill, latest date first",
+            description = "Includes reversed payments; `transaction.status` tells them apart.")
+    @GetMapping("/{billId}/payments")
+    PageResponse<BillPaymentResponse> payments(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID billId,
+            @RequestParam(defaultValue = "0")
+            @Min(0) @Max(PageResponse.MAX_PAGE) int page,
+            @RequestParam(defaultValue = PageResponse.DEFAULT_SIZE)
+            @Min(1) @Max(PageResponse.MAX_SIZE) int size
+    ) {
+        return PageResponse.of(
+                billService.getPaymentHistory(user.userId(), billId, page, size),
+                BillPaymentResponse::from);
+    }
+
+    @Operation(operationId = "getBillPayment", summary = "Get a payment of a bill")
+    @GetMapping("/{billId}/payments/{paymentId}")
+    BillPaymentResponse payment(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID billId,
+            @PathVariable UUID paymentId
+    ) {
+        return BillPaymentResponse.from(billService.getPayment(user.userId(), billId, paymentId));
     }
 }

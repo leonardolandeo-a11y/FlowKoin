@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 final class BillRequests {
 
@@ -49,4 +50,11 @@ final class BillRequests {
 
     @Schema(name = "BillCancellation")
     record Cancellation(@NotBlank @Size(max = 500) String reason, @NotNull @Min(0) Long version) {}
+
+    @Schema(name = "BillPaymentRegistration")
+    record Payment(
+            @NotNull UUID accountId,
+            @NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal amount,
+            @NotNull @CalendarDate LocalDate paymentDate
+    ) {}
 }

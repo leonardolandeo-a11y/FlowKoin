@@ -72,7 +72,10 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
                 Map.entry("PUT /api/bills/{billId}", "updateBill"),
                 Map.entry("PUT /api/bills/{billId}/total-amount", "changeBillTotalAmount"),
                 Map.entry("POST /api/bills/{billId}/cancel", "cancelBill"),
-                Map.entry("GET /api/bills/{billId}/amounts", "getBillAmounts")
+                Map.entry("GET /api/bills/{billId}/amounts", "getBillAmounts"),
+                Map.entry("POST /api/bills/{billId}/payments", "payBill"),
+                Map.entry("GET /api/bills/{billId}/payments", "listBillPayments"),
+                Map.entry("GET /api/bills/{billId}/payments/{paymentId}", "getBillPayment")
         )), ids);
         assertEquals(ids.size(), Set.copyOf(ids.values()).size());
     }
@@ -149,7 +152,8 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
                 "ListResponseAccountResponse", "ListResponseCategoryResponse",
                 "PageResponseTransactionResponse", "Problem", "ValidationProblem", "InvalidField",
                 "BillCreation", "BillDetails", "BillTotalAmount", "BillCancellation", "BillResponse",
-                "BillAmountsResponse", "PageResponseBillResponse"
+                "BillAmountsResponse", "BillPaymentRegistration", "BillPaymentResponse",
+                "PageResponseBillResponse", "PageResponseBillPaymentResponse"
         )), new TreeSet<>(document.root.at("/components/schemas").propertyNames()));
 
         String text = document.root.toString();
@@ -186,7 +190,8 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
         // Numbers are accepted, but decimal strings come first and are recommended.
         for (String request : List.of("AccountCreation/properties/openingBalance",
                 "TransactionRegistration/properties/amount", "TransferRegistration/properties/amount",
-                "BillCreation/properties/totalAmount", "BillTotalAmount/properties/totalAmount")) {
+                "BillCreation/properties/totalAmount", "BillTotalAmount/properties/totalAmount",
+                "BillPaymentRegistration/properties/amount")) {
             JsonNode amount = document.schema(request);
             assertEquals(List.of("string", "number"), amount.get("oneOf").valueStream()
                     .map(option -> option.get("type").asString()).toList(), request);
@@ -226,7 +231,7 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
         for (String name : List.of("AccountResponse", "BalanceResponse", "CategoryResponse",
                 "TransactionResponse", "UserResponse", "RegisteredUser",
                 "PageResponseTransactionResponse", "ListResponseAccountResponse", "BillResponse",
-                "BillAmountsResponse")) {
+                "BillAmountsResponse", "BillPaymentResponse", "PageResponseBillPaymentResponse")) {
             JsonNode schema = document.schema(name);
             assertEquals(new TreeSet<>(schema.get("properties").propertyNames()),
                     schema.get("required").valueStream().map(JsonNode::asString)
@@ -267,13 +272,15 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
     void shouldDescribeIdempotency() {
 
         document.operations().forEach((key, operation) -> {
-            boolean registration = Set.of("POST /api/transactions", "POST /api/transactions/transfers").contains(key);
+            boolean registration = Set.of("POST /api/transactions", "POST /api/transactions/transfers",
+                    "POST /api/bills/{billId}/payments").contains(key);
             assertEquals(registration, operation.at("/responses").has("422"), key);
             assertEquals(registration, operation.path("parameters").valueStream()
                     .anyMatch(parameter -> parameter.get("name").asString().equals("Idempotency-Key")), key);
         });
 
-        for (String key : List.of("POST /api/transactions", "POST /api/transactions/transfers")) {
+        for (String key : List.of("POST /api/transactions", "POST /api/transactions/transfers",
+                "POST /api/bills/{billId}/payments")) {
             JsonNode header = parameter(key, "Idempotency-Key");
             assertEquals("header", header.get("in").asString());
             assertTrue(header.get("required").asBoolean());
@@ -313,6 +320,16 @@ class OpenApiDocumentTest extends AuthenticationHttpTest {
         assertEquals("#/components/schemas/InvalidField",
                 document.root.at("/components/schemas/ValidationProblem").findValue("errors")
                         .at("/items/$ref").asString());
+    }
+
+    // Clients could take it for an order to the bank.
+    @Test
+    void shouldWarnThatPaymentsAreOnlyRecords() {
+        String description = document.operations().get("POST /api/bills/{billId}/payments")
+                .get("description").asString();
+        assertTrue(description.contains("does not move money at any bank"), description);
+        assertTrue(document.operations().get("POST /api/bills").get("summary").asString()
+                .contains("Repeating it creates another one"));
     }
 
     private List<String> problemTypes(String key, int status) {
