@@ -359,7 +359,9 @@ class AccountApiTest extends AccountHttpTest {
             "GET  |                                                            |",
             "PUT  |                                                            | {\"name\": \"x\", \"institution\": null, \"version\": 0}",
             "POST | /deactivate                                                | {\"version\": 0}",
-            "POST | /reactivate                                                | {\"version\": 0}"
+            "POST | /reactivate                                                | {\"version\": 0}",
+            "GET  | /balance                                                   |",
+            "GET  | /transactions?startDate=2026-01-01&endDate=2027-01-01      |"
     })
     void shouldHideForeignAccountsAndRequireLogin(String method, String suffix, String body)
             throws Exception {
