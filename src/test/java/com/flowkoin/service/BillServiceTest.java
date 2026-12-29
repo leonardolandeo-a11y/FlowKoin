@@ -130,6 +130,64 @@ class BillServiceTest extends FinancialIntegrationTest {
         assertMoney("0", billService.getPayableAmount(userId, bill));
     }
 
+    // Nothing runs on the payment date: only the reading of the calendar changes.
+    @Test
+    void shouldCountPaymentAsPaidFromItsDate() {
+
+        LocalDate day = LocalDate.of(2030, 1, 10);
+        UUID payment = billPaymentService
+                .registerPayment(userId, bill, bank, new BigDecimal("200"), day).payment().getId();
+
+        assertAmounts("500", "300", on(day.minusDays(1)).getAmounts(userId, bill));
+        assertAmounts("300", "300", on(day).getAmounts(userId, bill));
+        assertEquals(day, on(day).getAmounts(userId, bill).date());
+
+        lifecycleService.reverseTransaction(userId, transactionOf(payment), "Bounced");
+        assertAmounts("500", "500", on(day).getAmounts(userId, bill));
+        cancel("Mistake", 0L);
+        assertAmounts("0", "0", on(day).getAmounts(userId, bill));
+    }
+
+    private void assertAmounts(String outstanding, String payable, BillAmounts amounts) {
+        assertMoney(outstanding, amounts.outstanding());
+        assertMoney(payable, amounts.payable());
+    }
+
+    @Test
+    void shouldTakeTimesFromTheClock() {
+        readCommitted().executeWithoutResult(status -> {
+            LocalDate day = LocalDate.of(2030, 1, 10);
+            Bill created = on(day).createBill(userId, "Clock", null, BigDecimal.TEN, "PEN", null);
+            assertEquals(day.atTime(21, 0).atZone(ZoneId.of("America/Lima")).toInstant(), created.getCreatedAt());
+        });
+    }
+
+    // Read outside a transaction, as a controller does.
+    @Test
+    void shouldLoadPaymentWithItsTransaction() {
+
+        UUID payment = payBill(bank, "200", "key-1");
+        BillPayment replayed = billPaymentService.registerPayment(
+                userId, bill, bank, new BigDecimal("200"), DATE, "key-1").payment();
+
+        for (BillPayment loaded : List.of(billService.getPayment(userId, bill, payment), replayed,
+                billService.getPaymentHistory(userId, bill, 0, 10).getContent().getFirst())) {
+            assertEquals(payment, loaded.getId());
+            assertEquals(bill, loaded.getBill().getId());
+            assertMoney("200", loaded.getTransaction().getAmount());
+            assertEquals(bank, loaded.getTransaction().getAccount().getId());
+        }
+    }
+
+    @Test
+    void shouldFindPaymentOnlyInItsBill() {
+        UUID payment = payBill(bank, "200", null);
+        UUID other = create("500", "PEN", null);
+        assertThrows(NoSuchElementException.class, () -> billService.getPayment(userId, other, payment));
+        assertThrows(NoSuchElementException.class,
+                () -> billService.getPayment(UUID.randomUUID(), bill, payment));
+    }
+
     @Test
     void shouldFollowPaymentReversal() {
 

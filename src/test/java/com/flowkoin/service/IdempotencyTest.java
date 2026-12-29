@@ -32,11 +32,14 @@ class IdempotencyTest extends FinancialIntegrationTest {
 
         expense(cash, "100", DATE, CONFIRMED, "expense-key");
         transfer("50", "transfer-key");
+        payBill(cash, "70", "payment-key");
 
         assertFingerprint("expense-key", "v1|7:EXPENSE|36:" + cash + "|-|8:100.0000|10:" + DATE
                 + "|7:Expense|9:CONFIRMED");
         assertFingerprint("transfer-key", "v1|8:TRANSFER|36:" + bank + "|36:" + cash
                 + "|7:50.0000|10:" + DATE + "|-");
+        assertFingerprint("payment-key", "v1|12:BILL_PAYMENT|36:" + bill + "|36:" + cash
+                + "|7:70.0000|10:" + DATE);
     }
 
     private void assertFingerprint(String key, String canonical) throws Exception {
